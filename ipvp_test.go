@@ -690,8 +690,11 @@ func TestStatePersistenceReloadAndTamperSkip(t *testing.T) {
 func TestNodeRateLimit(t *testing.T) {
 	lim := newIPRateLimiter(1, 2)
 	now := time.Now()
-	if !lim.Allow("10.0.0.1", now) || !lim.Allow("10.0.0.1", now) {
-		t.Fatal("expected initial burst of 2 to pass")
+	if !lim.Allow("10.0.0.1", now) {
+		t.Fatal("expected 1st packet in burst of 2 to pass")
+	}
+	if !lim.Allow("10.0.0.1", now) {
+		t.Fatal("expected 2nd packet in burst of 2 to pass")
 	}
 	if lim.Allow("10.0.0.1", now) {
 		t.Fatal("expected 3rd immediate packet from same IP to be rate-limited")

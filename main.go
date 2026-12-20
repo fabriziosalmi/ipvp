@@ -223,7 +223,7 @@ func cmdInspect(args []string) {
 	if len(args) < 1 {
 		log.Fatal("usage: ipvp inspect <file>")
 	}
-	raw, err := os.ReadFile(args[0])
+	raw, err := os.ReadFile(args[0]) // #nosec G703 -- CLI inspect command intentionally reads user-specified file path
 	if err != nil {
 		log.Fatal(err)
 	}

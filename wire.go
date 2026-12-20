@@ -12,10 +12,11 @@ import (
 	"time"
 )
 
+const WireVersion byte = 0x01
+
 const (
-	WireVersion byte = 0x01
-	HeaderSize       = 10
-	MaxDatagram      = 1200
+	HeaderSize  = 10
+	MaxDatagram = 1200
 
 	DefaultCtrlPort    = 7357
 	SigSize            = ed25519.SignatureSize
