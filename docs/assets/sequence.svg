@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 362" width="880" height="362" font-family="Helvetica, Arial, sans-serif">
+  <rect x="0.5" y="0.5" width="879" height="361" rx="4" fill="#ffffff" stroke="#d0d0d0" stroke-width="1"/>
+  <defs>
+    <marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111"/>
+    </marker>
+    <marker id="sr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#555555"/>
+    </marker>
+  </defs>
+
+  <rect x="30" y="16" width="144" height="30" rx="2" fill="#111111"/>
+  <text x="102" y="35" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">Client (ipvp dial)</text>
+  <rect x="268" y="16" width="150" height="30" rx="2" fill="#f0f0f0" stroke="#111111" stroke-width="1"/>
+  <text x="343" y="35" text-anchor="middle" font-size="11" font-weight="bold" fill="#111111">Blind Relay (:7359)</text>
+  <rect x="498" y="16" width="156" height="30" rx="2" fill="#f0f0f0" stroke="#111111" stroke-width="1"/>
+  <text x="576" y="35" text-anchor="middle" font-size="11" font-weight="bold" fill="#111111">DHT / LAN Peer (:7357)</text>
+  <rect x="712" y="16" width="138" height="30" rx="2" fill="#111111"/>
+  <text x="781" y="35" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">Service (:7361)</text>
+
+  <line x1="102" y1="46" x2="102" y2="334" stroke="#999999" stroke-width="1" stroke-dasharray="4,4"/>
+  <line x1="343" y1="46" x2="343" y2="334" stroke="#999999" stroke-width="1" stroke-dasharray="4,4"/>
+  <line x1="576" y1="46" x2="576" y2="334" stroke="#999999" stroke-width="1" stroke-dasharray="4,4"/>
+  <line x1="781" y1="46" x2="781" y2="334" stroke="#999999" stroke-width="1" stroke-dasharray="4,4"/>
+
+  <rect x="18" y="58" width="844" height="20" fill="#f2f2f2" stroke="#d0d0d0" stroke-width="0.8"/>
+  <text x="28" y="72" font-size="9.5" font-weight="bold" fill="#222222">PHASE 1 — DISCOVERY &amp; ANTI-AMPLIFICATION (UDP, OPTIONAL AES-256-GCM --net-key)</text>
+
+  <line x1="102" y1="98" x2="576" y2="98" stroke="#111111" stroke-width="1.3" marker-end="url(#sa)"/>
+  <text x="339" y="92" text-anchor="middle" font-size="9.5" fill="#111111">1. FIND_RECORD [hash = HMAC-SHA256(net_key, fqdn)]</text>
+
+  <line x1="576" y1="126" x2="102" y2="126" stroke="#555555" stroke-width="1.1" stroke-dasharray="5,3" marker-end="url(#sr)"/>
+  <text x="339" y="120" text-anchor="middle" font-size="9.5" fill="#444444">2. CHALLENGE [16B stateless token] (if --strict-token enabled)</text>
+
+  <line x1="102" y1="154" x2="343" y2="154" stroke="#111111" stroke-width="1.3" marker-end="url(#sa)"/>
+  <line x1="343" y1="154" x2="576" y2="154" stroke="#111111" stroke-width="1.3" marker-end="url(#sa)"/>
+  <text x="222" y="148" text-anchor="middle" font-size="9.2" fill="#111111">3a. group_token + ciphertext</text>
+  <text x="459" y="148" text-anchor="middle" font-size="9.2" fill="#111111">3b. forward opaque ciphertext</text>
+
+  <line x1="576" y1="182" x2="102" y2="182" stroke="#111111" stroke-width="1.3" marker-end="url(#sa)"/>
+  <text x="339" y="176" text-anchor="middle" font-size="9.5" fill="#111111">4. RECORD_RESP [ServiceRecord + Delegation chain + optional tombstone]</text>
+
+  <rect x="28" y="192" width="148" height="28" rx="2" fill="#fafafa" stroke="#111111" stroke-width="1"/>
+  <text x="102" y="205" text-anchor="middle" font-size="9" font-weight="bold" fill="#111111">120ms grace window</text>
+  <text x="102" y="216" text-anchor="middle" font-size="8.2" fill="#444444">Verify sigs · catch revokes</text>
+
+  <rect x="18" y="228" width="844" height="20" fill="#f2f2f2" stroke="#d0d0d0" stroke-width="0.8"/>
+  <text x="28" y="242" font-size="9.5" font-weight="bold" fill="#222222">PHASE 2 — DUAL-STACK HAPPY EYEBALLS &amp; CONSTANT-TIME ED25519 PINNING</text>
+
+  <line x1="102" y1="268" x2="781" y2="268" stroke="#111111" stroke-width="1.4" marker-end="url(#sa)"/>
+  <text x="441" y="262" text-anchor="middle" font-size="9.5" fill="#111111">5. Parallel race: IPv6 + IPv4 (QUIC alpn=ipvp/1 or TLS 1.3 TCP); runner-up closed cleanly</text>
+
+  <line x1="781" y1="296" x2="102" y2="296" stroke="#111111" stroke-width="1.3" marker-end="url(#sa)"/>
+  <text x="441" y="290" text-anchor="middle" font-size="9.5" fill="#111111">6. Server Certificate containing Ed25519 raw public key (self-signed OK, no CA)</text>
+
+  <rect x="28" y="303" width="148" height="28" rx="2" fill="#111111"/>
+  <text x="102" y="316" text-anchor="middle" font-size="9" font-weight="bold" fill="#ffffff">subtle.ConstantTimeEq</text>
+  <text x="102" y="327" text-anchor="middle" font-size="8.2" fill="#dcdcdc">target_pubkey | next_key</text>
+
+  <line x1="102" y1="336" x2="781" y2="336" stroke="#111111" stroke-width="2" marker-end="url(#sa)"/>
+  <text x="441" y="349" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#111111">7. Authenticated bidirectional application stream (MITM mismatch -&gt; hard abort)</text>
+</svg>

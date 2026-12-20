@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 318" width="880" height="318" font-family="Helvetica, Arial, sans-serif">
+  <rect x="0.5" y="0.5" width="879" height="317" rx="4" fill="#ffffff" stroke="#d0d0d0" stroke-width="1"/>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111"/>
+    </marker>
+  </defs>
+  <rect x="16" y="16" width="848" height="92" rx="4" fill="#f6f6f6" stroke="#111111" stroke-width="1.5" stroke-dasharray="6,3"/>
+  <text x="30" y="34" font-size="11" font-weight="bold" fill="#111111">LOCK 1 — OFFLINE NETWORK ADMISSION (--net-key, FAIL-CLOSED AES-256-GCM)</text>
+
+  <rect x="30" y="44" width="262" height="52" rx="2" fill="#ffffff" stroke="#111111" stroke-width="1"/>
+  <text x="161" y="62" text-anchor="middle" font-size="11" font-weight="bold" fill="#111111">Encrypted UDP Envelope</text>
+  <text x="161" y="76" text-anchor="middle" font-size="9.5" fill="#333333">nonce 12B | GCM(ts 8B || frame) | tag 16B</text>
+  <text x="161" y="89" text-anchor="middle" font-size="9" fill="#555555">AAD="IPVP-NET-V1" · ±60s skew · silent drop</text>
+
+  <rect x="309" y="44" width="262" height="52" rx="2" fill="#ffffff" stroke="#111111" stroke-width="1"/>
+  <text x="440" y="62" text-anchor="middle" font-size="11" font-weight="bold" fill="#111111">Blind Rendezvous Hashing</text>
+  <text x="440" y="76" text-anchor="middle" font-size="9.5" fill="#333333">key = HMAC-SHA256(net_key, fqdn)</text>
+  <text x="440" y="89" text-anchor="middle" font-size="9" fill="#555555">No plaintext names on wire or DHT</text>
+
+  <rect x="588" y="44" width="262" height="52" rx="2" fill="#ffffff" stroke="#111111" stroke-width="1"/>
+  <text x="719" y="62" text-anchor="middle" font-size="11" font-weight="bold" fill="#111111">Blind DERP-Lite WAN Relay (:7359)</text>
+  <text x="719" y="76" text-anchor="middle" font-size="9.5" fill="#333333">Forwards opaque ciphertext by 16B token</text>
+  <text x="719" y="89" text-anchor="middle" font-size="9" fill="#555555">Never holds net_key or Ed25519 keys</text>
+
+  <line x1="440" y1="108" x2="440" y2="124" stroke="#111111" stroke-width="1.3" marker-end="url(#arr)"/>
+
+  <rect x="16" y="126" width="848" height="84" rx="4" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+  <text x="30" y="144" font-size="11" font-weight="bold" fill="#111111">LOCK 2 — SELF-CERTIFYING IDENTITY, MULTI-HOP DELEGATION &amp; ZONE REVOCATION (Ed25519)</text>
+
+  <rect x="30" y="154" width="236" height="44" rx="2" fill="#111111"/>
+  <text x="148" y="172" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">Root Zone Ed25519</text>
+  <text x="148" y="187" text-anchor="middle" font-size="9.5" fill="#e0e0e0">zone_id = base32(sha256[:10])</text>
+
+  <line x1="266" y1="176" x2="318" y2="176" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="292" y="169" text-anchor="middle" font-size="9" fill="#333333">sign</text>
+
+  <rect x="322" y="154" width="236" height="44" rx="2" fill="#f0f0f0" stroke="#111111" stroke-width="1"/>
+  <text x="440" y="172" text-anchor="middle" font-size="11" font-weight="bold" fill="#111111">Delegation Chain (max 4 hops)</text>
+  <text x="440" y="187" text-anchor="middle" font-size="9.5" fill="#333333">Env 0x02 · ZoneRevocation 0x03</text>
+
+  <line x1="558" y1="176" x2="610" y2="176" stroke="#111111" stroke-width="1.4" marker-end="url(#arr)"/>
+  <text x="584" y="169" text-anchor="middle" font-size="9" fill="#333333">bind</text>
+
+  <rect x="614" y="154" width="236" height="44" rx="2" fill="#111111"/>
+  <text x="732" y="172" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">ServiceRecord (Env 0x01)</text>
+  <text x="732" y="187" text-anchor="middle" font-size="9.5" fill="#e0e0e0">v4/v6+port · target_pubkey · next_key</text>
+
+  <line x1="148" y1="210" x2="148" y2="226" stroke="#111111" stroke-width="1.3" marker-end="url(#arr)"/>
+  <line x1="440" y1="210" x2="440" y2="226" stroke="#111111" stroke-width="1.3" marker-end="url(#arr)"/>
+  <line x1="732" y1="210" x2="732" y2="226" stroke="#111111" stroke-width="1.3" marker-end="url(#arr)"/>
+
+  <rect x="16" y="228" width="268" height="72" rx="3" fill="#fafafa" stroke="#111111" stroke-width="1"/>
+  <text x="150" y="246" text-anchor="middle" font-size="11" font-weight="bold" fill="#111111">Control &amp; Discovery Plane</text>
+  <text x="150" y="262" text-anchor="middle" font-size="9.5" fill="#333333">UDP ctrl :7357 · mcast v4/v6 :7356 (%iface)</text>
+  <text x="150" y="276" text-anchor="middle" font-size="9.5" fill="#333333">256-bucket Kademlia (FIND_NODE/RESP)</text>
+  <text x="150" y="290" text-anchor="middle" font-size="9" fill="#555555">PONG nonce · --strict-token · rate limiter</text>
+
+  <line x1="284" y1="264" x2="304" y2="264" stroke="#111111" stroke-width="1.3" marker-end="url(#arr)"/>
+
+  <rect x="306" y="228" width="268" height="72" rx="3" fill="#fafafa" stroke="#111111" stroke-width="1"/>
+  <text x="440" y="246" text-anchor="middle" font-size="11" font-weight="bold" fill="#111111">Unified Daemon (ipvp up) &amp; Bridges</text>
+  <text x="440" y="262" text-anchor="middle" font-size="9.5" fill="#333333">DNS :5354 (A/AAAA/SRV/TXT) · Proxy :7380</text>
+  <text x="440" y="276" text-anchor="middle" font-size="9.5" fill="#333333">Metrics :7358 (/status, /metrics)</text>
+  <text x="440" y="290" text-anchor="middle" font-size="9" fill="#555555">PetnameStore hot-reload · Caddy · MCP stdio</text>
+
+  <line x1="574" y1="264" x2="594" y2="264" stroke="#111111" stroke-width="1.3" marker-end="url(#arr)"/>
+
+  <rect x="596" y="228" width="268" height="72" rx="3" fill="#111111"/>
+  <text x="730" y="246" text-anchor="middle" font-size="11" font-weight="bold" fill="#ffffff">Pinned Data Plane (TLS 1.3 / QUIC)</text>
+  <text x="730" y="262" text-anchor="middle" font-size="9.5" fill="#e0e0e0">Happy Eyeballs dual-stack race (v4/v6)</text>
+  <text x="730" y="276" text-anchor="middle" font-size="9.5" fill="#e0e0e0">Constant-time Ed25519 pubkey pinning</text>
+  <text x="730" y="290" text-anchor="middle" font-size="9" fill="#cccccc">Dual-key rotation · alpn=ipvp/1 · MITM drop</text>
+</svg>
