@@ -1,8 +1,8 @@
-# IPVP v0.5.0
+# IPVP v0.6.0
 
 Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and transport protocol with offline-shared AES-256-GCM network admission, multi-hop Ed25519 delegation, parent-signed zone revocation, 256-bucket Kademlia routing, and mandatory TLS 1.3 / native QUIC public-key pinning.
 
-`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `36 tests (-race)` · `82–90% core coverage` · `13 MB static binary`
+`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `36 tests (-race)` · `33 Go files (<500 LoC each)` · `0 slopless / speedup / vet`
 
 See [SPEC.md](SPEC.md) for formal protocol details.
 
@@ -23,36 +23,7 @@ See [SPEC.md](SPEC.md) for formal protocol details.
 
 IPVP eliminates central DNS hierarchies, domain registrars, and Certificate Authorities by anchoring every root identity directly to a self-certifying Ed25519 public key (`zone_id = base32(sha256(pubkey)[:10])`). Services publish opaque, signed binary TLV records carrying explicit `(family, ip, port, priority, weight)` endpoints, optional multi-hop delegations, and mandatory target public keys verified in constant time during TLS 1.3 and native QUIC handshakes.
 
-```mermaid
-flowchart TB
-  subgraph L1["Lock 1: Offline Network Admission (--net-key, fail-closed AES-256-GCM)"]
-    direction LR
-    AEAD["Encrypted UDP Wrapper<br/>nonce 12B | GCM(ts 8B || frame) | tag 16B<br/>AAD='IPVP-NET-V1', ±60s skew, silent drop"]
-    BLIND["Blind Rendezvous Hash<br/>HMAC-SHA256(net_key, fqdn)<br/>No plaintext names on wire"]
-    RELAY["Blind DERP-Lite Relay (:7359)<br/>Forwards by 16B group token<br/>Never sees net_key or plaintext"]
-  end
-
-  subgraph L2["Lock 2: Self-Certifying Identity & Delegation (Ed25519)"]
-    direction LR
-    ROOT["Root Zone Ed25519<br/>zone_id = base32(sha256[:10])"]
-    DEL["Delegation Chain (max 4 hops)<br/>Env 0x02 · ZoneRevocation 0x03"]
-    REC["ServiceRecord (Env 0x01)<br/>v4/v6+port · target_pubkey · next_key"]
-    ROOT -->|sign| DEL -->|bind| REC
-  end
-
-  subgraph PLANES["Runtime Planes"]
-    direction LR
-    CTRL["Control & Discovery<br/>UDP :7357 · mcast v4/v6 :7356 (%iface)<br/>256-bucket Kademlia · --strict-token"]
-    DAEMON["Unified Daemon (ipvp up)<br/>DNS :5354 · Proxy :7380 · Metrics :7358<br/>PetnameStore hot-reload · Caddy · MCP"]
-    DATA["Pinned Data Plane<br/>TLS 1.3 TCP / QUIC (alpn=ipvp/1)<br/>Happy Eyeballs · constant-time pin"]
-  end
-
-  L1 --> L2
-  ROOT --> CTRL
-  DEL --> DAEMON
-  REC --> DATA
-  CTRL --> DAEMON --> DATA
-```
+![IPVP v0.6.0 two-lock architecture](docs/assets/architecture.svg)
 
 ### Minimal Dependencies
 
@@ -150,26 +121,9 @@ Every TLV field encodes `tag (1B) | len (2B BE) | value (len B)`. Endpoints enco
 
 ## Resolution & Delegation Flow
 
-```mermaid
-sequenceDiagram
-  participant C as Client (ipvp dial)
-  participant R as Blind Relay (:7359)
-  participant P as DHT / LAN Peer (:7357)
-  participant S as Service (:7361)
+![IPVP resolution, anti-amplification, blind relay, and pinning sequence](docs/assets/sequence.svg)
 
-  C->>P: FIND_RECORD [HMAC(net_key, fqdn)]
-  opt --strict-token enabled
-    P-->>C: CHALLENGE [16B stateless token]
-    C->>R: group_token + opaque ciphertext
-    R->>P: forward opaque ciphertext
-  end
-  P-->>C: RECORD_RESP [ServiceRecord + Delegation chain + tombstone?]
-  Note over C: 120ms grace window: verify Ed25519 sigs & catch revocations
-  C->>S: Happy Eyeballs parallel race (IPv6 + IPv4; TLS 1.3 or QUIC alpn=ipvp/1)
-  S-->>C: Self-signed cert carrying Ed25519 raw public key
-  Note over C: subtle.ConstantTimeEq(cert_pub, target_pubkey | next_key)
-  C<-->S: Authenticated bidirectional stream (MITM mismatch -> hard abort)
-```
+![Multi-hop parent-to-child delegation tree and zone revocation blast radius](docs/assets/delegation.svg)
 
 ## CLI Reference (28 Subcommands)
 
@@ -222,6 +176,8 @@ CLI output automatically respects `NO_COLOR`, `TERM=dumb`, and non-TTY pipes (`t
 
 Optional unprivileged defaults (`7356–7380`, plus DNS bridge on `5354`) avoid `<1024`, macOS `mDNSResponder` (`5353`), and IANA RFC 7350 (`7350`). A signed `ServiceRecord` always overrides defaults.
 
+![IPVP preferred port registry map](docs/assets/ports.svg)
+
 | Plane | Service | Port | Proto | Description |
 |---|---|---:|---|---|
 | Control | `ctrl` | `7357` | `udp` | UDP control plane (Kademlia DHT, gossip, resolve) |
@@ -261,45 +217,42 @@ go vet ./...
 go test -race -cover ./...
 ```
 
-| Gate / Tool | Result | Measured Evidence (v0.5.0) |
+| Gate / Tool | Result | Measured Evidence (v0.6.0) |
 |---|---|---|
-| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 23 Go files |
-| `go test -race -cover` | PASS | 36/36 test functions passing in `4.491s`, 0 data races, `52.6%` weighted mean coverage |
-| `speedup scan` | 0 FINDINGS | 23 files scanned after v0.5.0 (all 7 earlier `SPD-ALLOC-003` resolved) |
+| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 33 Go files |
+| `go mod tidy` | CLEAN | Drift-checked on every CI run |
+| `staticcheck` | CLEAN | 0 issues (`SA9004` and `SA4000` resolved) |
+| `go test -race -cover` | PASS | 36/36 test functions passing in `4.3s`, 0 data races, `52.6%` weighted mean coverage |
+| `govulncheck` & `gosec` | CLEAN | 0 known Go vulnerabilities; `gosec -severity high` clean |
+| `speedup scan` | 0 FINDINGS | 33 files scanned (0 provable latency/allocation defects) |
 | `l0-graph check` | PASS | 0 cycles, 0 uncovered hotspots |
-| `slopless` | 0 ERRORS | 4 `[VBC-059]` file-length advisories (`ipvp_test.go`, `node.go`, `main.go`, `wire.go`) |
+| `slopless *.go` | CLEAN | 0 errors, 0 `[VBC-059]` advisories (all 33 Go files <= 484 LoC) |
 | `lizard` | CCN <= 30 | `over_ccn_30: 0` (reduced from 3; `ResolveNameWithCipher` `58 -> 27`) |
 | `gitleaks` & hygiene | CLEAN | 0 secrets committed, 0 tracked junk (`*.key`, `*.netkey` gitignored) |
-| `code-metrics` (20 cats) | `57.1 / 100` | Baseline at `cd7fd68` (125 admitted, 0 rejected); all 10 high-priority fixes merged in `ded4eac` |
+| `code-metrics` (20 cats) | `57.1 / 100` | Prior baseline at `v0.5.0` pre-split (125 admitted, 0 rejected); 10 high-priority fixes merged |
 
-### Core Module Inventory (Measured Coverage & LoC)
+### Statement Coverage by Module
 
-| File | LoC | Stmt Cov | Responsibility |
-|---|---:|---:|---|
-| `hosts.go` | 124 | 90.2% | Hot-reloading `PetnameStore` aliases |
-| `kbuckets.go` | 120 | 90.0% | Thread-safe 256-bucket Kademlia routing table (`kBucketSize = 20`) |
-| `dns_bridge.go` | 258 | 89.2% | Strict RFC 1035 DNS bridge (`A`/`AAAA`/`SRV`/`TXT` on `:5354`) |
-| `tls_pin.go` | 168 | 87.0% | TLS 1.3 TCP server/client with constant-time Ed25519 pinning and Happy Eyeballs |
-| `cache.go` | 230 | 84.3% | Monotonic `seq` cache, revocation tombstones, TTL pruning |
-| `wire.go` | 730 | 82.5% | Fixed 10B header, TLV codec, opaque Ed25519 envelopes, delegation verification |
-| `node.go` | 948 | 81.7% | UDP control plane, dual-stack multicast (`%iface`), `CHALLENGE`, `PONG` nonce, grace window |
-| `netkey.go` | 151 | 81.4% | AES-256-GCM seal/open (`AAD="IPVP-NET-V1"`), ±60s skew, blind HMAC hashing |
-| `zone_revoke.go` | 118 | 78.2% | Parent-signed child-zone revocation (`EnvZoneRevocation = 0x03`) |
-| `resolver_install.go` | 79 | 77.8% | Dry-run-first OS resolver config generator (macOS/Linux) |
-| `relay.go` | 160 | 73.5% | Blind DERP-lite UDP WAN relay (`:7359`) |
-| `quic_pin.go` | 106 | 71.4% | Native QUIC transport (`alpn=ipvp/1`) with constant-time Ed25519 pinning |
-| `state.go` | 116 | 65.6% | Signed state persistence and reload tamper skipping |
-| `proxy.go` | 175 | 60.9% | Pinned HTTP and HTTPS `CONNECT` local proxy (`:7380`) |
-| `term.go`, `config.go`, `ports.go`, `metrics.go` | 466 | 6.5–57.9% | TTY/`NO_COLOR` ANSI helpers, `~/.ipvp/config`, port registry, `/status` & `/metrics` |
-| `dx.go`, `integrations.go`, `main.go` | 1,683 | 6.3–18.5% | `init`, `doctor`, `up`, `pair`, `qr`, `mcp-bridge`, `announce-host`, `export-caddy`, CLI dispatch |
-| `ipvp_test.go`, `v05_test.go` | 1,999 | tests | 36 unit, integration, concurrency, and negative break-tests |
+![Statement coverage per Go file](docs/assets/coverage.svg)
+
+### Core Module Inventory (All 33 Go Files <= 484 LoC)
+
+| File(s) | Responsibility |
+|---|---|
+| `wire.go`, `records.go` | Fixed 10B header, TLV codec, opaque Ed25519 envelopes, `Delegation` & `ServiceRecord` verification |
+| `node.go`, `node_handlers.go`, `resolver.go`, `ratelimit.go` | UDP control plane, multicast (`%iface`), `CHALLENGE`, `PONG` nonce, grace window, per-IP token bucket |
+| `netkey.go`, `zone_revoke.go`, `kbuckets.go`, `cache.go` | AES-256-GCM admission (`AAD="IPVP-NET-V1"`), blind hashing, zone revocation, 256-bucket Kademlia, monotonic cache |
+| `tls_pin.go`, `quic_pin.go`, `relay.go` | Constant-time Ed25519 pinning on TLS 1.3 TCP & native QUIC, Happy Eyeballs, blind DERP-lite relay (`:7359`) |
+| `dns_bridge.go`, `proxy.go`, `resolver_install.go` | Strict `*.ipvp` DNS (`:5354`), pinned HTTP/`CONNECT` proxy (`:7380`), dry-run-first OS resolver config |
+| `hosts.go`, `config.go`, `ports.go`, `metrics.go`, `state.go`, `term.go` | Hot-reloading `PetnameStore`, `~/.ipvp/config`, port registry, `/status` & `/metrics`, persistence, ANSI helpers |
+| `main.go`, `cmd_keys.go`, `cmd_net.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy` |
+| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go` | 36 unit, integration, concurrency, and negative break-tests |
 
 ## Known Boundaries & Roadmap
 
 1. **WAN relay live verification**: deploy a public EU VPS running `ipvp relay --listen :7359` to test cross-NAT traversal end-to-end.
-2. **File-length refactor**: split the 4 files exceeding 500 LoC (`ipvp_test.go`, `node.go`, `main.go`, `wire.go`) to clear the remaining `slopless [VBC-059]` advisories.
-3. **Distribution**: publish signed release tags and a Homebrew tap formula when taking the repository public.
-4. **Audit delta**: re-run the full 20-category `code-metrics` audit against `v0.5.0` to measure improvement over the `57.1 / 100` baseline.
+2. **Homebrew tap & release tags**: `Formula/ipvp.rb` is included; update SHA256 checksums after tagging a release (`git tag -s v0.6.0`).
+3. **Audit delta**: re-run the full 20-category `code-metrics` audit against `v0.6.0` to measure improvement over the `57.1 / 100` baseline.
 
 ## Contributing, Security & License
 

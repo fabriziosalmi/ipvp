@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 390" width="880" height="390" font-family="Helvetica, Arial, sans-serif">
+  <rect x="0.5" y="0.5" width="879" height="389" rx="4" fill="#ffffff" stroke="#d0d0d0" stroke-width="1"/>
+  <line x1="186.0" y1="36" x2="186.0" y2="358" stroke="#e5e5e5" stroke-width="0.8"/>
+  <text x="186.0" y="373" text-anchor="middle" font-size="9.5" fill="#444444">0%</text>
+  <line x1="310.8" y1="36" x2="310.8" y2="358" stroke="#e5e5e5" stroke-width="0.8"/>
+  <text x="310.8" y="373" text-anchor="middle" font-size="9.5" fill="#444444">20%</text>
+  <line x1="435.6" y1="36" x2="435.6" y2="358" stroke="#e5e5e5" stroke-width="0.8"/>
+  <text x="435.6" y="373" text-anchor="middle" font-size="9.5" fill="#444444">40%</text>
+  <line x1="560.4" y1="36" x2="560.4" y2="358" stroke="#e5e5e5" stroke-width="0.8"/>
+  <text x="560.4" y="373" text-anchor="middle" font-size="9.5" fill="#444444">60%</text>
+  <line x1="685.2" y1="36" x2="685.2" y2="358" stroke-dasharray="4,3" stroke="#111111" stroke-width="1"/>
+  <text x="685.2" y="373" text-anchor="middle" font-size="9.5" fill="#444444">80%</text>
+  <line x1="810.0" y1="36" x2="810.0" y2="358" stroke="#e5e5e5" stroke-width="0.8"/>
+  <text x="810.0" y="373" text-anchor="middle" font-size="9.5" fill="#444444">100%</text>
+  <line x1="514.2" y1="36" x2="514.2" y2="358" stroke="#666666" stroke-width="1" stroke-dasharray="2,2"/>
+  <text x="514.2" y="30" text-anchor="middle" font-size="9" fill="#444444">mean 52.6%</text>
+  <text x="685.2" y="30" text-anchor="middle" font-size="9" font-weight="bold" fill="#111111">80% core line</text>
+  <rect x="186" y="11" width="11" height="10" fill="#111111" stroke="#111111" stroke-width="0.4"/>
+  <text x="202" y="19.5" font-size="9.5" fill="#222222">Core protocol</text>
+  <rect x="294" y="11" width="11" height="10" fill="#666666" stroke="#111111" stroke-width="0.4"/>
+  <text x="310" y="19.5" font-size="9.5" fill="#222222">Local bridge / integration</text>
+  <rect x="444" y="11" width="11" height="10" fill="#b8b8b8" stroke="#111111" stroke-width="0.4"/>
+  <text x="460" y="19.5" font-size="9.5" fill="#222222">CLI / UX glue</text>
+  <text x="178" y="50.3" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">hosts.go</text>
+  <rect x="186" y="42.6" width="562.8" height="10.0" fill="#111111"/>
+  <rect x="752.8" y="42.1" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="754.8" y="50.3" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">90.2% (55/61)</text>
+  <text x="178" y="65.4" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">kbuckets.go</text>
+  <rect x="186" y="57.7" width="561.6" height="10.0" fill="#111111"/>
+  <rect x="751.6" y="57.2" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="753.6" y="65.4" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">90.0% (45/50)</text>
+  <text x="178" y="80.6" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">dns_bridge.go</text>
+  <rect x="186" y="72.9" width="556.6" height="10.0" fill="#666666"/>
+  <rect x="746.6" y="72.4" width="90.0" height="11.0" fill="#ffffff"/>
+  <text x="748.6" y="80.6" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">89.2% (132/148)</text>
+  <text x="178" y="95.7" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">tls_pin.go</text>
+  <rect x="186" y="88.0" width="542.9" height="10.0" fill="#111111"/>
+  <rect x="732.9" y="87.5" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="734.9" y="95.7" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">87.0% (67/77)</text>
+  <text x="178" y="110.8" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">cache.go</text>
+  <rect x="186" y="103.1" width="526.0" height="10.0" fill="#111111"/>
+  <rect x="716.0" y="102.6" width="84.4" height="11.0" fill="#ffffff"/>
+  <text x="718.0" y="110.8" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">84.3% (91/108)</text>
+  <text x="178" y="126.0" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">wire.go / records.go</text>
+  <rect x="186" y="118.3" width="514.8" height="10.0" fill="#111111"/>
+  <rect x="704.8" y="117.8" width="90.0" height="11.0" fill="#ffffff"/>
+  <text x="706.8" y="126.0" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">82.5% (282/342)</text>
+  <text x="178" y="141.1" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">node.go (+handlers/res)</text>
+  <rect x="186" y="133.4" width="509.8" height="10.0" fill="#111111"/>
+  <rect x="699.8" y="132.9" width="90.0" height="11.0" fill="#ffffff"/>
+  <text x="701.8" y="141.1" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">81.7% (410/502)</text>
+  <text x="178" y="156.3" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">netkey.go</text>
+  <rect x="186" y="148.6" width="507.9" height="10.0" fill="#111111"/>
+  <rect x="697.9" y="148.1" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="699.9" y="156.3" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">81.4% (57/70)</text>
+  <text x="178" y="171.4" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">zone_revoke.go</text>
+  <rect x="186" y="163.7" width="488.0" height="10.0" fill="#111111"/>
+  <rect x="678.0" y="163.2" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="680.0" y="171.4" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">78.2% (43/55)</text>
+  <text x="178" y="186.6" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">resolver_install.go</text>
+  <rect x="186" y="178.9" width="485.5" height="10.0" fill="#666666"/>
+  <rect x="675.5" y="178.4" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="677.5" y="186.6" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">77.8% (21/27)</text>
+  <text x="178" y="201.7" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">relay.go</text>
+  <rect x="186" y="194.0" width="458.6" height="10.0" fill="#111111"/>
+  <rect x="648.6" y="193.5" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="650.6" y="201.7" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">73.5% (50/68)</text>
+  <text x="178" y="216.8" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">quic_pin.go</text>
+  <rect x="186" y="209.1" width="445.5" height="10.0" fill="#111111"/>
+  <rect x="635.5" y="208.6" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="637.5" y="216.8" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">71.4% (30/42)</text>
+  <text x="178" y="232.0" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">state.go</text>
+  <rect x="186" y="224.3" width="409.3" height="10.0" fill="#111111"/>
+  <rect x="599.3" y="223.8" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="601.3" y="232.0" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">65.6% (42/64)</text>
+  <text x="178" y="247.1" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">proxy.go</text>
+  <rect x="186" y="239.4" width="380.0" height="10.0" fill="#666666"/>
+  <rect x="570.0" y="238.9" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="572.0" y="247.1" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">60.9% (56/92)</text>
+  <text x="178" y="262.3" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">term.go</text>
+  <rect x="186" y="254.6" width="361.3" height="10.0" fill="#b8b8b8"/>
+  <rect x="551.3" y="254.1" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="553.3" y="262.3" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">57.9% (11/19)</text>
+  <text x="178" y="277.4" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">config.go</text>
+  <rect x="186" y="269.7" width="181.6" height="10.0" fill="#b8b8b8"/>
+  <rect x="371.6" y="269.2" width="84.4" height="11.0" fill="#ffffff"/>
+  <text x="373.6" y="277.4" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">29.1% (32/110)</text>
+  <text x="178" y="292.6" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">ports.go</text>
+  <rect x="186" y="284.9" width="156.0" height="10.0" fill="#b8b8b8"/>
+  <rect x="346.0" y="284.4" width="73.2" height="11.0" fill="#ffffff"/>
+  <text x="348.0" y="292.6" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">25.0% (5/20)</text>
+  <text x="178" y="307.7" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">integrations.go</text>
+  <rect x="186" y="300.0" width="115.4" height="10.0" fill="#666666"/>
+  <rect x="305.4" y="299.5" width="84.4" height="11.0" fill="#ffffff"/>
+  <text x="307.4" y="307.7" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">18.5% (41/222)</text>
+  <text x="178" y="322.8" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">dx.go</text>
+  <rect x="186" y="315.1" width="94.2" height="10.0" fill="#b8b8b8"/>
+  <rect x="284.2" y="314.6" width="84.4" height="11.0" fill="#ffffff"/>
+  <text x="286.2" y="322.8" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">15.1% (34/225)</text>
+  <text x="178" y="338.0" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">metrics.go</text>
+  <rect x="186" y="330.3" width="40.6" height="10.0" fill="#b8b8b8"/>
+  <rect x="230.6" y="329.8" width="67.6" height="11.0" fill="#ffffff"/>
+  <text x="232.6" y="338.0" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">6.5% (2/31)</text>
+  <text x="178" y="353.1" text-anchor="end" font-size="9.2" fill="#111111" font-family="Menlo, Consolas, monospace">main.go / cmd_*.go</text>
+  <rect x="186" y="345.4" width="39.3" height="10.0" fill="#b8b8b8"/>
+  <rect x="229.3" y="344.9" width="78.8" height="11.0" fill="#ffffff"/>
+  <text x="231.3" y="353.1" font-size="8.8" fill="#111111" font-family="Menlo, Consolas, monospace">6.3% (38/602)</text>
+</svg>
