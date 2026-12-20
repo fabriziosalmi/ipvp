@@ -46,7 +46,7 @@ jobs:
           go test -race -count=1 -coverprofile=coverage.out ./...
           TOTAL=$(go tool cover -func=coverage.out | awk '/^total:/ {gsub(/%/,"",$3); print $3}')
           echo "Total statement coverage: ${TOTAL}%"
-          awk -v cov="${TOTAL}" 'BEGIN { if (cov + 0 < 50.0) { print "Coverage below 50% floor"; exit 1 } }'
+          awk -v cov="${TOTAL}" 'BEGIN { if (cov + 0 < 80.0) { print "Coverage below 80% floor"; exit 1 } }'
 
       - name: Smoke test CLI
         run: |

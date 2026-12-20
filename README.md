@@ -4,8 +4,6 @@ Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and tran
 
 `Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `36 tests (-race)` · `33 Go files (<500 LoC each)` · `0 slopless / speedup / vet`
 
-See [SPEC.md](SPEC.md) for formal protocol details.
-
 ## Table of Contents
 
 1. [Overview & Architecture](#overview--architecture)
@@ -41,7 +39,7 @@ IPVP eliminates central DNS hierarchies, domain registrars, and Certificate Auth
 | **Zero CA dependency** | Peer TLS 1.3 and QUIC certificates verified by constant-time Ed25519 raw public-key comparison (`tls_pin.go`, `quic_pin.go`). | CA compromise, DNS hijacking, and MITM proxies |
 | **Monotonic revocation** | Cache rejects older `seq` numbers; resolver holds a `120ms` grace window for tombstones and `ZoneRevocation` (`cache.go`, `node.go`). | Split-brain replay of stale signed records |
 
-| Dimension | IPVP v0.5.0 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
+| Dimension | IPVP v0.6.0 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
 |---|---|---|---|---|
 | **Root of trust** | Self-certifying Ed25519 pubkey | ICANN + public CAs | None (LAN trust) | Central coordination server |
 | **Service port** | Explicit in signed TLV record | Separate SRV (rarely enforced) | Local SRV (unsigned) | External / user-managed |
@@ -215,7 +213,7 @@ Optional unprivileged defaults (`7356–7380`, plus DNS bridge on `5354`) avoid 
 
 ## Live Cross-Host Verification
 
-Cross-host LAN testing verified interoperability between two hosts (`darwin/arm64` and `linux/amd64`) across IPv4 multicast, IPv6 link-local multicast, `--net-key` fail-closed silent drop, and native QUIC auto-dial. That verification caught and fixed two Linux-specific issues in `0cd5557`: moving multicast to dedicated port `7356` and preserving the IPv6 link-local interface `Zone` (`%eth0`).
+Cross-host LAN testing verified interoperability between two hosts (`darwin/arm64` and `linux/amd64`) across IPv4 multicast, IPv6 link-local multicast, `--net-key` fail-closed silent drop, and native QUIC auto-dial. That verification caught and fixed two Linux-specific issues: moving multicast to dedicated port `7356` and preserving the IPv6 link-local interface `Zone` (`%eth0`).
 
 ```text
 # Representative cross-host output (RFC 5737 / RFC 3849 documentation addresses):
@@ -228,7 +226,7 @@ peer-darwin -> peer-linux (zero --peers, --net-key, QUIC):
   With --net-key     -> [connected & pinned] ipvp://api.<zone_id> via v4 192.0.2.20:7361
                         hello from verified ipvp://api.<zone_id> (proto=quic, alpn=ipvp/1)
 
-Deployed binary: ipvp 0.5.0 (d8d344b) · doctor 6/6 [OK]
+Deployed binary: ipvp 0.6.0 · doctor 6/6 [OK]
 ```
 
 ## Quality Gates, Coverage & Module Layout
@@ -244,7 +242,7 @@ go test -race -cover ./...
 | `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 33 Go files |
 | `go mod tidy` | CLEAN | Drift-checked on every CI run |
 | `staticcheck` | CLEAN | 0 issues (`SA9004` and `SA4000` resolved) |
-| `go test -race -cover` | PASS | 36/36 test functions passing in `4.3s`, 0 data races, `52.6%` weighted mean coverage |
+| `go test -race -cover` | PASS | 100% passing in `7s`, 0 data races, `82.8%` weighted mean coverage (CI floor: `80%`) |
 | `govulncheck` & `gosec` | CLEAN | 0 known Go vulnerabilities; `gosec -severity high` clean |
 | `speedup scan` | 0 FINDINGS | 33 files scanned (0 provable latency/allocation defects) |
 | `l0-graph check` | PASS | 0 cycles, 0 uncovered hotspots |
