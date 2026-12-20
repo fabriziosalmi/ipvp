@@ -1,0 +1,10 @@
+# Built binary
+ipvp
+
+# Keys and runtime state (never commit)
+*.key
+*.netkey
+*.bin
+*.tmp
+*.del
+*.log
