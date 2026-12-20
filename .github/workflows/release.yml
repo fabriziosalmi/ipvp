@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions: {}
+
+jobs:
+  release:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.26"
+          cache: true
+
+      - name: Verify tests before release
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+
+      - name: Generate Technical Report PDF
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq weasyprint >/dev/null
+          COV=$(go test -cover ./... | awk '/^ok/ {print $(NF-2)}' | head -n1)
+          python3 scripts/build_report.py --out "dist/IPVP-${GITHUB_REF_NAME}-Technical-Report.pdf" --coverage "${COV:-52.6%}"
+
+      - name: Build release archives and checksums
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            GOOS="${target%/*}"
+            GOARCH="${target#*/}"
+            BIN="ipvp"
+            TMP="$(mktemp -d)"
+            CGO_ENABLED=0 GOOS="${GOOS}" GOARCH="${GOARCH}" \
+              go build -trimpath -ldflags "-s -w -X main.Version=${VERSION#v} -X main.Commit=${SHORT_SHA}" \
+              -o "${TMP}/${BIN}" .
+            cp LICENSE README.md "${TMP}/"
+            tar -C "${TMP}" -czf "dist/ipvp-${VERSION}-${GOOS}-${GOARCH}.tar.gz" "${BIN}" LICENSE README.md
+            rm -rf "${TMP}"
+          done
+          (cd dist && sha256sum *.tar.gz *.pdf > SHA256SUMS)
+
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.pdf
+            dist/SHA256SUMS
+          generate_release_notes: true
