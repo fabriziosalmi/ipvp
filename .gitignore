@@ -1,5 +1,9 @@
-# Built binary
+# Built binaries and release artifacts
 ipvp
+dist/
+coverage.out
+*.sha256
+*.tar.gz
 
 # Keys and runtime state (never commit)
 *.key
@@ -8,3 +12,7 @@ ipvp
 *.tmp
 *.del
 *.log
+hosts
+
+# OS and editor artifacts
+.DS_Store

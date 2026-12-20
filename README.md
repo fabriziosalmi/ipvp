@@ -300,3 +300,9 @@ go test -race -cover ./...
 2. **File-length refactor**: split the 4 files exceeding 500 LoC (`ipvp_test.go`, `node.go`, `main.go`, `wire.go`) to clear the remaining `slopless [VBC-059]` advisories.
 3. **Distribution**: publish signed release tags and a Homebrew tap formula when taking the repository public.
 4. **Audit delta**: re-run the full 20-category `code-metrics` audit against `v0.5.0` to measure improvement over the `57.1 / 100` baseline.
+
+## Contributing, Security & License
+
+- Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
+- Security disclosures: see [SECURITY.md](SECURITY.md).
+- License: [MIT](LICENSE).
