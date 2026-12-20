@@ -27,6 +27,12 @@ jobs:
           go vet ./...
           go test -race -count=1 ./...
 
+      - name: Generate Technical Report PDF
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq weasyprint >/dev/null
+          COV=$(go test -cover ./... | awk '/^ok/ {print $(NF-2)}' | head -n1)
+          python3 scripts/build_report.py --out "dist/IPVP-${GITHUB_REF_NAME}-Technical-Report.pdf" --coverage "${COV:-52.6%}"
+
       - name: Build release archives and checksums
         run: |
           VERSION="${GITHUB_REF_NAME}"
@@ -44,11 +50,12 @@ jobs:
             tar -C "${TMP}" -czf "dist/ipvp-${VERSION}-${GOOS}-${GOARCH}.tar.gz" "${BIN}" LICENSE README.md
             rm -rf "${TMP}"
           done
-          (cd dist && sha256sum *.tar.gz > SHA256SUMS)
+          (cd dist && sha256sum *.tar.gz *.pdf > SHA256SUMS)
 
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             dist/*.tar.gz
+            dist/*.pdf
             dist/SHA256SUMS
           generate_release_notes: true

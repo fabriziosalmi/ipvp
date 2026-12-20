@@ -10,14 +10,15 @@ See [SPEC.md](SPEC.md) for formal protocol details.
 
 1. [Overview & Architecture](#overview--architecture)
 2. [Design Invariants & Comparison](#design-invariants--comparison)
-3. [Quick Start](#quick-start)
-4. [Binary Wire Format & Envelopes](#binary-wire-format--envelopes)
-5. [Resolution & Delegation Flow](#resolution--delegation-flow)
-6. [CLI Reference (28 Subcommands)](#cli-reference-28-subcommands)
-7. [Preferred Port Registry](#preferred-port-registry)
-8. [Live Cross-Host Verification](#live-cross-host-verification)
-9. [Quality Gates, Coverage & Module Layout](#quality-gates-coverage--module-layout)
-10. [Known Boundaries & Roadmap](#known-boundaries--roadmap)
+3. [Real-World Use Cases](#real-world-use-cases)
+4. [Quick Start](#quick-start)
+5. [Binary Wire Format & Envelopes](#binary-wire-format--envelopes)
+6. [Resolution & Delegation Flow](#resolution--delegation-flow)
+7. [CLI Reference (28 Subcommands)](#cli-reference-28-subcommands)
+8. [Preferred Port Registry](#preferred-port-registry)
+9. [Live Cross-Host Verification](#live-cross-host-verification)
+10. [Quality Gates, Coverage & Module Layout](#quality-gates-coverage--module-layout)
+11. [Known Boundaries & Roadmap](#known-boundaries--roadmap)
 
 ## Overview & Architecture
 
@@ -48,6 +49,27 @@ IPVP eliminates central DNS hierarchies, domain registrars, and Certificate Auth
 | **Transport pinning** | Mandatory constant-time Ed25519 | CA chain + optional DANE | None | WireGuard Noise tunnel |
 | **Zone revocation** | Parent-signed `Env 0x03` | NS removal + TTL wait | N/A | Control-plane device drop |
 | **WAN NAT relay** | Optional blind DERP-lite UDP | Direct public IP required | LAN link-local only | Managed DERP fleet |
+
+## Real-World Use Cases
+
+IPVP fits environments where central DNS, public CAs, or SaaS coordination servers are undesirable, unavailable, or unnecessarily wide in blast radius.
+
+| Scenario | IPVP Mechanism Used | Practical Benefit |
+|---|---|---|
+| **Private homelab & virtualization fleets** | `announce-host`, `--mcast`/`--mcast6`, `alias` (`PetnameStore`) | Hosts and containers advertise their own IPv4/IPv6 + port without editing `/etc/hosts` or running internal DNS/CA infrastructure. |
+| **Zero-CA internal APIs & admin panels** | `--net-key` silent drop, blind `HMAC-SHA256` DHT hash, Ed25519 pinning | Unauthorized scanners get zero packets back; record names never appear in plaintext on the wire or in DNS logs. |
+| **Agent-to-agent / MCP tool endpoints** | `mcp-bridge` (port `7363`), constant-time pinning | Connect local AI agents (`stdio`) to remote MCP servers without exposing endpoints publicly or managing short-lived TLS certs. |
+| **Air-gapped LANs & field kits** | `init --private`, `pair`, `qr`, multicast `:7356` | Onboard isolated laptops or field nodes by scanning a terminal QR code offline; zero internet or upstream DNS required. |
+| **Delegated staging / contractor zones** | `delegate` (max 4 hops), `revoke-zone` (`Env 0x03`) | Hand out a scoped sub-zone key and revoke the entire subtree instantly with one parent-signed message, even if the child key is compromised. |
+| **Multi-site edge nodes across NAT** | `relay :7359` (blind DERP-lite), Happy Eyeballs v4/v6 | Self-hosted relay forwards encrypted ciphertext by 16-byte group token without ever possessing `net_key` or Ed25519 private keys. |
+| **Drop-in browser & CLI access** | `dns-bridge :5354`, `proxy :7380`, `install-resolver`, `export-caddy` | Use `*.ipvp` names from standard tools (`curl`, browsers, Caddy) while keeping strict Ed25519 public-key pinning underneath. |
+| **Zero-downtime key rotation** | `rotate`, `next_target_pubkey` | Roll service keys in production without disconnecting clients or waiting for CA issuance and DNS TTL expiration. |
+
+```bash
+# Example: private fleet service + MCP bridge with offline pairing
+ipvp announce-host --key ~/.ipvp/root.key --service mcp --port 7363 --mcast --net-key ~/.ipvp/mesh.netkey
+ipvp mcp-bridge --name mcp.<zone_id> --mcast --net-key ~/.ipvp/mesh.netkey
+```
 
 ## Quick Start
 
@@ -251,7 +273,7 @@ go test -race -cover ./...
 ## Known Boundaries & Roadmap
 
 1. **WAN relay live verification**: deploy a public EU VPS running `ipvp relay --listen :7359` to test cross-NAT traversal end-to-end.
-2. **Homebrew tap & release tags**: `Formula/ipvp.rb` is included; update SHA256 checksums after tagging a release (`git tag -s v0.6.0`).
+2. **Automated release reports**: every tagged release (`v*.*.*`) generates and attaches `IPVP-vX.Y.Z-Technical-Report.pdf` via `scripts/build_report.py` in `.github/workflows/release.yml`.
 3. **Audit delta**: re-run the full 20-category `code-metrics` audit against `v0.6.0` to measure improvement over the `57.1 / 100` baseline.
 
 ## Contributing, Security & License
