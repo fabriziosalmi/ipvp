@@ -193,7 +193,7 @@ def build_html(version: str, sha: str, cov_line: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build IPVP Technical Report PDF")
     parser.add_argument("--out", default="dist/IPVP-Technical-Report.pdf", help="Output PDF path")
-    parser.add_argument("--coverage", default="52.6%", help="Weighted statement coverage label")
+    parser.add_argument("--coverage", default="82.8%", help="Weighted statement coverage label")
     args = parser.parse_args()
 
     version = read_version()

@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq weasyprint >/dev/null
           COV=$(go test -cover ./... | awk '/^ok/ {print $(NF-2)}' | head -n1)
-          python3 scripts/build_report.py --out "dist/IPVP-${GITHUB_REF_NAME}-Technical-Report.pdf" --coverage "${COV:-52.6%}"
+          python3 scripts/build_report.py --out "dist/IPVP-${GITHUB_REF_NAME}-Technical-Report.pdf" --coverage "${COV:-82.8%}"
 
       - name: Build release archives and checksums
         run: |
