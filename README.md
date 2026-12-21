@@ -1,8 +1,12 @@
 # IPVP v0.6.0
 
+[![CI](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml/badge.svg)](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/fabriziosalmi/ipvp)](https://github.com/fabriziosalmi/ipvp/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
+
 Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and transport protocol with offline-shared AES-256-GCM network admission, multi-hop Ed25519 delegation, parent-signed zone revocation, 256-bucket Kademlia routing, and mandatory TLS 1.3 / native QUIC public-key pinning.
 
-`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `36 tests (-race)` · `33 Go files (<500 LoC each)` · `0 slopless / speedup / vet`
+`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `45 tests (-race)` · `82.8% coverage` · `36 Go files (<= 484 LoC)`
 
 ## Table of Contents
 
@@ -164,7 +168,7 @@ Every TLV field encodes `tag (1B) | len (2B BE) | value (len B)`. Endpoints enco
 | `ipvp dial --name <svc.zone\|petname> [--mcast] [--peers <csv>] [--net-key <f>]` | Auto-select TLS 1.3 TCP or QUIC with mandatory constant-time pinning. |
 | `ipvp node --ctrl :7357 [--mcast] [--mcast6] [--strict-token] [--state <f>] [--net-key <f>] [--metrics-addr 127.0.0.1:7358]` | Standalone UDP control-plane node with `/status` and `/metrics`. |
 | `ipvp relay --listen :7359` | Blind DERP-lite UDP relay forwarding opaque ciphertext by 16-byte group token. |
-| `ipvp announce-host --key <k> --service <lbl> [--port <n>] [--mcast] [--net-key <f>] [--once]` | Auto-discover non-loopback host IPs and publish records (Proxmox / `proxxx` / `lws` friendly). |
+| `ipvp announce-host --key <k> --service <lbl> [--port <n>] [--mcast] [--net-key <f>] [--once]` | Auto-discover non-loopback host IPs and publish records (host / container / VM friendly). |
 | `ipvp ports` | Print the RFC 6335-inspired optional preferred port registry. |
 
 ### Keys, Pairing & Delegation
@@ -239,23 +243,22 @@ go test -race -cover ./...
 
 | Gate / Tool | Result | Measured Evidence (v0.6.0) |
 |---|---|---|
-| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 33 Go files |
+| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 36 Go files |
 | `go mod tidy` | CLEAN | Drift-checked on every CI run |
-| `staticcheck` | CLEAN | 0 issues (`SA9004` and `SA4000` resolved) |
-| `go test -race -cover` | PASS | 100% passing in `7s`, 0 data races, `82.8%` weighted mean coverage (CI floor: `80%`) |
+| `staticcheck` | CLEAN | 0 issues |
+| `go test -race -cover` | PASS | 45/45 test functions passing, 0 data races, `82.8%` weighted mean coverage (CI floor: `80%`) |
 | `govulncheck` & `gosec` | CLEAN | 0 known Go vulnerabilities; `gosec -severity high` clean |
-| `speedup scan` | 0 FINDINGS | 33 files scanned (0 provable latency/allocation defects) |
+| `speedup scan` | 0 FINDINGS | 37 files scanned (0 provable latency/allocation defects) |
 | `l0-graph check` | PASS | 0 cycles, 0 uncovered hotspots |
-| `slopless *.go` | CLEAN | 0 errors, 0 `[VBC-059]` advisories (all 33 Go files <= 484 LoC) |
-| `lizard` | CCN <= 30 | `over_ccn_30: 0` (reduced from 3; `ResolveNameWithCipher` `58 -> 27`) |
+| `slopless *.go` | CLEAN | 0 errors, 0 warnings (all 36 Go files <= 484 LoC) |
+| `lizard` | CCN <= 30 | `over_ccn_30: 0` |
 | `gitleaks` & hygiene | CLEAN | 0 secrets committed, 0 tracked junk (`*.key`, `*.netkey` gitignored) |
-| `code-metrics` (20 cats) | `57.1 / 100` | Prior baseline at `v0.5.0` pre-split (125 admitted, 0 rejected); 10 high-priority fixes merged |
 
 ### Statement Coverage by Module
 
 ![Statement coverage per Go file](docs/assets/coverage.svg)
 
-### Core Module Inventory (All 33 Go Files <= 484 LoC)
+### Core Module Inventory (All 36 Go Files <= 484 LoC)
 
 | File(s) | Responsibility |
 |---|---|
@@ -266,13 +269,13 @@ go test -race -cover ./...
 | `dns_bridge.go`, `proxy.go`, `resolver_install.go` | Strict `*.ipvp` DNS (`:5354`), pinned HTTP/`CONNECT` proxy (`:7380`), dry-run-first OS resolver config |
 | `hosts.go`, `config.go`, `ports.go`, `metrics.go`, `state.go`, `term.go` | Hot-reloading `PetnameStore`, `~/.ipvp/config`, port registry, `/status` & `/metrics`, persistence, ANSI helpers |
 | `main.go`, `cmd_keys.go`, `cmd_net.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy` |
-| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go` | 36 unit, integration, concurrency, and negative break-tests |
+| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go` | 45 unit, integration, concurrency, CLI, daemon, and negative break-tests |
 
 ## Known Boundaries & Roadmap
 
 1. **WAN relay live verification**: deploy a public EU VPS running `ipvp relay --listen :7359` to test cross-NAT traversal end-to-end.
 2. **Automated release reports**: every tagged release (`v*.*.*`) generates and attaches `IPVP-vX.Y.Z-Technical-Report.pdf` via `scripts/build_report.py` in `.github/workflows/release.yml`.
-3. **Audit delta**: re-run the full 20-category `code-metrics` audit against `v0.6.0` to measure improvement over the `57.1 / 100` baseline.
+3. **Homebrew tap publication**: `Formula/ipvp.rb` carries verified `v0.6.0` SHA256 checksums and is ready to sync to a dedicated tap repository.
 
 ## Contributing, Security & License
 
