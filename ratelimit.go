@@ -5,6 +5,7 @@ import (
 	"time"
 )
 
+// ipRateLimiter is a lightweight per-IP token bucket for UDP control-plane anti-flood/amplification.
 type ipRateLimiter struct {
 	mu      sync.Mutex
 	buckets map[string]*tokenBucket
@@ -66,5 +67,3 @@ func (l *ipRateLimiter) Allow(ip string, now time.Time) bool {
 	b.tokens--
 	return true
 }
-
-// Node is a decentralized IPVP control-plane peer speaking binary TLV over UDP.

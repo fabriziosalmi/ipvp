@@ -183,7 +183,7 @@ def build_html(version: str, sha: str, cov_line: str) -> str:
   </div>
   <div class="fig">
     {cov_svg}
-    <div class="cap"><strong>Figure 5.</strong> Measured statement coverage per Go source module. Core protocol, crypto, discovery, and wire modules achieve 71–90% coverage.</div>
+    <div class="cap"><strong>Figure 5.</strong> Statement coverage per Go source file, rendered from <code>coverage.out</code> by <code>scripts/coverage_svg.py</code> for this build.</div>
   </div>
 </body>
 </html>
@@ -193,7 +193,7 @@ def build_html(version: str, sha: str, cov_line: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build IPVP Technical Report PDF")
     parser.add_argument("--out", default="dist/IPVP-Technical-Report.pdf", help="Output PDF path")
-    parser.add_argument("--coverage", default="82.8%", help="Weighted statement coverage label")
+    parser.add_argument("--coverage", required=True, help="Measured total statement coverage (go tool cover -func)")
     args = parser.parse_args()
 
     version = read_version()

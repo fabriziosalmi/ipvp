@@ -9,6 +9,7 @@ import (
 	"time"
 )
 
+// Delegation proves that a parent zone delegated child_label to child_pubkey.
 type Delegation struct {
 	ParentPubKey ed25519.PublicKey
 	ChildLabel   string
@@ -29,8 +30,8 @@ func (d Delegation) Sign(parentPriv ed25519.PrivateKey) (Envelope, error) {
 		return Envelope{}, errors.New("invalid child pubkey")
 	}
 	label := strings.ToLower(strings.TrimSpace(d.ChildLabel))
-	if label == "" {
-		return Envelope{}, errors.New("empty child label")
+	if !isValidLabel(label) {
+		return Envelope{}, fmt.Errorf("invalid child label %q (want [a-z0-9-]{1,63}, no leading/trailing hyphen)", d.ChildLabel)
 	}
 	var seqB [8]byte
 	var ttlB [4]byte
@@ -64,6 +65,21 @@ func isValidLabel(s string) bool {
 		isLower := c >= 'a' && c <= 'z'
 		isDigit := c >= '0' && c <= '9'
 		if !isLower && !isDigit && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+const maxNameLen = 253
+
+// isValidName reports whether name is a dot-separated list of valid labels (DNS-safe).
+func isValidName(name string) bool {
+	if len(name) == 0 || len(name) > maxNameLen {
+		return false
+	}
+	for _, lbl := range strings.Split(name, ".") {
+		if !isValidLabel(lbl) {
 			return false
 		}
 	}
@@ -177,8 +193,8 @@ func (r ServiceRecord) Sign(zonePriv ed25519.PrivateKey) (Envelope, error) {
 		r.TargetPubKey = zonePub
 	}
 	name := strings.ToLower(strings.TrimSpace(r.FullName))
-	if name == "" {
-		return Envelope{}, errors.New("empty service full name")
+	if !isValidName(name) {
+		return Envelope{}, fmt.Errorf("invalid service full name %q", r.FullName)
 	}
 	var seqB [8]byte
 	var ttlB [4]byte
@@ -362,8 +378,8 @@ func VerifyAndDecodeServiceRecord(raw []byte) (ServiceRecord, error) {
 	if len(r.ZonePubKey) != PubKeySize || len(r.RootPubKey) != PubKeySize || len(r.TargetPubKey) != PubKeySize {
 		return ServiceRecord{}, errors.New("incomplete service record keys")
 	}
-	if r.FullName == "" {
-		return ServiceRecord{}, errors.New("empty service record name")
+	if !isValidName(r.FullName) {
+		return ServiceRecord{}, fmt.Errorf("invalid service record name %q", r.FullName)
 	}
 	if !env.Verify(r.ZonePubKey) {
 		return ServiceRecord{}, errors.New("invalid service record signature")

@@ -287,8 +287,11 @@ func TestRelayPruneAndMCPBridgeAndUpsertEdges(t *testing.T) {
 	r.mu.Lock()
 	r.pruneLocked(time.Now())
 	r.mu.Unlock()
-	if got := r.targets(tok, "127.0.0.1:1", time.Now()); len(got) != 0 {
-		t.Fatalf("expected stale relay entry pruned, got %d", len(got))
+	if got, member := r.targets(tok, &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: 12345}, time.Now()); member || len(got) != 0 {
+		t.Fatalf("expected stale relay entry pruned, got member=%v targets=%d", member, len(got))
+	}
+	if r.total != 0 {
+		t.Fatalf("relay client counter out of sync after prune: %d", r.total)
 	}
 
 	// 2. UpsertPetname updating an existing alias

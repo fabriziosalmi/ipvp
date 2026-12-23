@@ -20,7 +20,7 @@ const (
 	tokenSize             = 16
 )
 
-// ipRateLimiter is a lightweight per-IP token bucket for UDP control-plane anti-flood/amplification.
+// Node is a decentralized IPVP control-plane peer speaking binary TLV over UDP.
 type Node struct {
 	ID           [32]byte
 	Conn         *net.UDPConn
@@ -34,6 +34,7 @@ type Node struct {
 	tokenSecret  [32]byte
 	limiter      *ipRateLimiter
 	stats        nodeCounters
+	relay        *relayLink // Optional blind relay membership (EnableRelay).
 
 	mu           sync.RWMutex
 	rt           *RoutingTable
@@ -223,6 +224,19 @@ func (n *Node) SetNetCipher(nc *NetCipher) {
 	}
 }
 
+// localDialAddr turns a listen address into one local clients can send to: an unspecified
+// host (":7357", "0.0.0.0", "[::]") becomes 127.0.0.1, because macOS refuses sendto [::].
+func localDialAddr(listenAddr string) string {
+	host, port, err := net.SplitHostPort(listenAddr)
+	if err != nil {
+		return listenAddr
+	}
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		return net.JoinHostPort("127.0.0.1", port)
+	}
+	return listenAddr
+}
+
 func (n *Node) sealIfNeeded(frameBytes []byte) ([]byte, error) {
 	if n.NetCipher == nil {
 		return frameBytes, nil
@@ -333,22 +347,35 @@ func (n *Node) serveMulticastLoop(mc *net.UDPConn, gaddr *net.UDPAddr, stop <-ch
 				isNew := n.addPeerTracked(peerAddr)
 				if pong, err := MakePongFrame(n.CtrlPort(), f.Payload[:8]); err == nil {
 					if wire, err := n.sealIfNeeded(pong); err == nil {
-						_, _ = n.Conn.WriteToUDP(wire, peerAddr)
+						_ = n.writeWire(wire, peerAddr)
 					}
 				}
 				if isNew {
 					log.Printf("[ipvp-node %s] discovered LAN peer %s via multicast", n.Addr(), peerAddr)
-					// Gossip active records to the newly discovered peer.
-					for _, raw := range n.Cache.AllActive(time.Now()) {
-						_ = n.SendFrame(peerAddr, Frame{Type: MsgStore, Payload: raw})
-					}
+					n.pushCacheTo(peerAddr)
 				}
 			}
 			continue
 		}
-		if f.Type == MsgFindRecord && len(f.Payload) == 32 {
+		switch f.Type {
+		case MsgFindRecord:
+			if len(f.Payload) == 32 {
+				n.handleFrame(f, raddr)
+			}
+		case MsgAnnounce, MsgStore:
+			// revoke/rotate/revoke-zone/announce-host --mcast publish straight to the group.
 			n.handleFrame(f, raddr)
 		}
+	}
+}
+
+// pushCacheTo sends zone revocations, then active records, to a newly discovered peer.
+func (n *Node) pushCacheTo(addr *net.UDPAddr) {
+	for _, raw := range n.Cache.AllZoneRevocations() {
+		_ = n.SendFrame(addr, Frame{Type: MsgStore, Payload: raw})
+	}
+	for _, raw := range n.Cache.AllActive(time.Now()) {
+		_ = n.SendFrame(addr, Frame{Type: MsgStore, Payload: raw})
 	}
 }
 
@@ -383,7 +410,7 @@ func (n *Node) SendFrame(addr *net.UDPAddr, f Frame) error {
 	if len(wire) > MaxDatagram {
 		return fmt.Errorf("frame exceeds MaxDatagram (%d > %d)", len(wire), MaxDatagram)
 	}
-	_, err = n.Conn.WriteToUDP(wire, addr)
+	err = n.writeWire(wire, addr)
 	if err == nil {
 		n.stats.packetsOut.Add(1)
 	}
@@ -395,6 +422,7 @@ func (n *Node) Announce(rawEnv []byte) {
 	for _, p := range n.Peers() {
 		_ = n.SendFrame(p, f)
 	}
+	n.sendViaRelay(f)
 }
 
 func (n *Node) Store(rawEnv []byte) {
@@ -420,6 +448,7 @@ func (n *Node) StoreErr(rawEnv []byte) error {
 			lastErr = err
 		}
 	}
+	n.sendViaRelay(f)
 	return lastErr
 }
 

@@ -281,6 +281,7 @@ func cmdUp(args []string) {
 	hosts := fs.String("hosts", cfg.Hosts, "petname hosts file path")
 	netKeyPath := fs.String("net-key", cfg.NetKey, "offline-shared 32B network key file")
 	strictToken := fs.Bool("strict-token", cfg.StrictToken, "require stateless MsgChallenge token on FIND_RECORD")
+	relay := fs.String("relay", cfg.Relay, "blind relay host:port to join (requires --net-key)")
 	timeout := fs.Duration("timeout", 2*time.Second, "lookup/dial timeout")
 	_ = fs.Parse(args)
 
@@ -295,6 +296,11 @@ func cmdUp(args []string) {
 	if nc != nil {
 		node.SetNetCipher(nc)
 		log.Printf("[ipvp-up] private net enabled (net_id=%s)", nc.NetID())
+	}
+	if *relay != "" {
+		if err := node.EnableRelay(*relay); err != nil {
+			log.Fatalf("[ipvp-up] relay: %v", err)
+		}
 	}
 	if *statePath != "" {
 		recs, ps, err := node.LoadState(*statePath)
@@ -352,7 +358,9 @@ func cmdUp(args []string) {
 			}
 		}()
 	}
-	seedPeers := append([]string{node.Addr()}, splitCSV(*peers)...)
+	go node.ServeRelay(stop)
+	// The local bridges query this node first; "[::]:7357" is not a valid destination on macOS.
+	seedPeers := append([]string{localDialAddr(node.Addr())}, splitCSV(*peers)...)
 	if *dns != "" {
 		go func() {
 			if err := ServeDNSBridge(*dns, seedPeers, mc, *hosts, *timeout, stop, nc); err != nil {
@@ -368,8 +376,8 @@ func cmdUp(args []string) {
 		}()
 	}
 
-	log.Printf("[ipvp-up] ready (ctrl=udp://%s dns=%s proxy=http://%s metrics=http://%s)",
-		node.Addr(), *dns, *proxy, *metrics)
+	log.Printf("[ipvp-up] ready (ctrl=udp://%s dns=%s proxy=http://%s metrics=http://%s relay=%s)",
+		node.Addr(), *dns, *proxy, *metrics, *relay)
 	node.Serve(stop)
 
 	if *statePath != "" {

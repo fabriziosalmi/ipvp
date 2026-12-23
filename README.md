@@ -6,7 +6,7 @@
 
 Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and transport protocol with offline-shared AES-256-GCM network admission, multi-hop Ed25519 delegation, parent-signed zone revocation, 256-bucket Kademlia routing, and mandatory TLS 1.3 / native QUIC public-key pinning.
 
-`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `45 tests (-race)` · `82.8% coverage` · `36 Go files (<= 484 LoC)`
+`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `60 tests (-race)` · `83.6% coverage` · `39 Go files (<= 491 LoC)`
 
 ## Table of Contents
 
@@ -38,10 +38,11 @@ IPVP eliminates central DNS hierarchies, domain registrars, and Certificate Auth
 
 | Invariant | Mechanism Enforced in Code | Threat Mitigated |
 |---|---|---|
-| **Verify before parse** | Raw envelope bytes verified against Ed25519 signature strictly prior to TLV decoding (`wire.go`). | Malformed-TLV parser exploits and forged headers |
+| **Verify the bytes, not a re-encoding** | The Ed25519 signature covers `[kind][body_len][body]` verbatim; TLVs are decoded with strict length checks and duplicate singleton tags rejected, and nothing is trusted or stored until the signature verifies (`wire.go`, `records.go`). | Parser differentials and forged headers |
+| **Reachability before admission** | A peer enters the routing table only after answering a PING nonce; a valid signed STORE from an unknown address triggers a PING, never an insert (`node_handlers.go`). | Routing-table poisoning with spoofed UDP sources |
 | **Fail-closed admission** | When `--net-key` is active, unencrypted, tampered, or >±60s skewed packets are silently dropped with zero reply (`netkey.go`). | Active probing, replay, and amplification |
 | **Zero CA dependency** | Peer TLS 1.3 and QUIC certificates verified by constant-time Ed25519 raw public-key comparison (`tls_pin.go`, `quic_pin.go`). | CA compromise, DNS hijacking, and MITM proxies |
-| **Monotonic revocation** | Cache rejects older `seq` numbers; resolver holds a `120ms` grace window for tombstones and `ZoneRevocation` (`cache.go`, `node.go`). | Split-brain replay of stale signed records |
+| **Monotonic revocation** | Cache rejects older `seq` numbers and keeps expired records as seq high-water marks for 24h+300s; nodes withhold records under a revoked zone and return the `ZoneRevocation` instead; the resolver collects answers for a `120ms` grace window and rejects tombstoned or zone-revoked records (`cache.go`, `resolver.go`). | Split-brain replay of stale signed records |
 
 | Dimension | IPVP v0.6.0 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
 |---|---|---|---|---|
@@ -50,7 +51,7 @@ IPVP eliminates central DNS hierarchies, domain registrars, and Certificate Auth
 | **Private admission** | Offline AES-256-GCM + blind hash | None (public zone) | None (open LAN) | SSO / control-plane ACL |
 | **Transport pinning** | Mandatory constant-time Ed25519 | CA chain + optional DANE | None | WireGuard Noise tunnel |
 | **Zone revocation** | Parent-signed `Env 0x03` | NS removal + TTL wait | N/A | Control-plane device drop |
-| **WAN NAT relay** | Optional blind DERP-lite UDP | Direct public IP required | LAN link-local only | Managed DERP fleet |
+| **WAN NAT relay** | Optional self-hosted blind UDP relay, cookie-verified membership | Direct public IP required | LAN link-local only | Managed DERP fleet |
 
 ## Real-World Use Cases
 
@@ -63,7 +64,7 @@ IPVP fits environments where central DNS, public CAs, or SaaS coordination serve
 | **Agent-to-agent / MCP tool endpoints** | `mcp-bridge` (port `7363`), constant-time pinning | Connect local AI agents (`stdio`) to remote MCP servers without exposing endpoints publicly or managing short-lived TLS certs. |
 | **Air-gapped LANs & field kits** | `init --private`, `pair`, `qr`, multicast `:7356` | Onboard isolated laptops or field nodes by scanning a terminal QR code offline; zero internet or upstream DNS required. |
 | **Delegated staging / contractor zones** | `delegate` (max 4 hops), `revoke-zone` (`Env 0x03`) | Hand out a scoped sub-zone key and revoke the entire subtree instantly with one parent-signed message, even if the child key is compromised. |
-| **Multi-site edge nodes across NAT** | `relay :7359` (blind DERP-lite), Happy Eyeballs v4/v6 | Self-hosted relay forwards encrypted ciphertext by 16-byte group token without ever possessing `net_key` or Ed25519 private keys. |
+| **Multi-site edge nodes across NAT** | `relay :7359`, `node`/`up --relay`, Happy Eyeballs v4/v6 | Nodes behind NAT join a self-hosted relay group derived from `net_key`; the relay forwards sealed datagrams it cannot read and never holds `net_key` or Ed25519 private keys. |
 | **Drop-in browser & CLI access** | `dns-bridge :5354`, `proxy :7380`, `install-resolver`, `export-caddy` | Use `*.ipvp` names from standard tools (`curl`, browsers, Caddy) while keeping strict Ed25519 public-key pinning underneath. |
 | **Zero-downtime key rotation** | `rotate`, `next_target_pubkey` | Roll service keys in production without disconnecting clients or waiting for CA issuance and DNS TTL expiration. |
 
@@ -143,6 +144,19 @@ Every TLV field encodes `tag (1B) | len (2B BE) | value (len B)`. Endpoints enco
 | `EnvDelegation` | `0x02` | Parent zone key | Binds `child_label` (`[a-z0-9-]{1,63}`) to `child_pubkey`. Hard-capped at **4 hops** (`MaxDelegationDepth = 4`). |
 | `EnvZoneRevocation` | `0x03` | Parent zone key | Parent-signed revocation of `(parent_pubkey, child_label)`. Invalidates all descendants beneath that branch without needing child private keys (`zone_revoke.go`). |
 
+### Blind Relay Protocol (`:7359`)
+
+The relay never decrypts: members exchange datagrams already sealed with `net_key`, and the group token is `HMAC-SHA256(net_key, "ipvp-relay-group-v1")[:16]`, so the relay learns neither the key nor which network a group belongs to. Every client packet is at least as large as the reply it can trigger (amplification factor 1).
+
+| Packet | Direction | Layout | Rule |
+|---|---|---|---|
+| `REGISTER` | client -> relay | `0x01` `group 16B` `cookie 16B` | All-zero cookie asks for one; a valid cookie admits or refreshes the member. |
+| `COOKIE` | relay -> client | `0x03` `group 16B` `cookie 16B` | `HMAC(secret, group, ip, port, minute)`: echoing it proves the source address is reachable. |
+| `REGISTERED` | relay -> client | `0x04` `group 16B` | Membership lasts 60s; nodes refresh every 20s. |
+| `FORWARD` / `DELIVER` | both | `0x02` `group 16B` `sealed datagram` | Accepted only from registered members; delivered to every other member of the group. |
+
+A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) through the relay as well as to its peers, answers relayed frames back through the relay, and on joining pings the group so that existing members push their records (at most one push per member every 2s). Relayed members never enter the routing table. Lookups are answered from each node's local cache, which the relay keeps in sync: the relay does not carry `FIND_RECORD` queries.
+
 ## Resolution & Delegation Flow
 
 ![IPVP resolution, anti-amplification, blind relay, and pinning sequence](docs/assets/sequence.svg)
@@ -156,7 +170,7 @@ Every TLV field encodes `tag (1B) | len (2B BE) | value (len B)`. Endpoints enco
 |---|---|
 | `ipvp init [--dir ~/.ipvp] [--private] [--force]` | Bootstrap `root.key`, optional `mesh.netkey`, and `~/.ipvp/config` (`0600`). |
 | `ipvp doctor [--ctrl :7357] [--dns 127.0.0.1:5354] [--proxy 127.0.0.1:7380] [--net-key <f>] [--state <f>]` | Run 6 readiness checks (IPv6 loopback, ports, multicast v4, keys, state). |
-| `ipvp up` | Run unified daemon (`node` + `dns-bridge` + `proxy` + `metrics`) reading `~/.ipvp/config`. |
+| `ipvp up [--relay <host:port>]` | Run unified daemon (`node` + `dns-bridge` + `proxy` + `metrics`, optional relay link) reading `~/.ipvp/config`. |
 | `ipvp status [--addr 127.0.0.1:7358]` | Print live counters dashboard from `/status`. |
 | `ipvp version` / `ipvp help` | Print version/commit or grouped command summary. |
 
@@ -166,8 +180,8 @@ Every TLV field encodes `tag (1B) | len (2B BE) | value (len B)`. Endpoints enco
 | `ipvp serve-demo --key <k> --service <lbl> [--proto tls-tcp\|quic] [--listen <ip:port>] [--mcast] [--net-key <f>]` | Serve a pinned demo endpoint (defaults to preferred port/proto). |
 | `ipvp resolve --name <svc.zone\|petname> [--mcast] [--peers <csv>] [--net-key <f>]` | Resolve and verify full Ed25519 signature & delegation chain. |
 | `ipvp dial --name <svc.zone\|petname> [--mcast] [--peers <csv>] [--net-key <f>]` | Auto-select TLS 1.3 TCP or QUIC with mandatory constant-time pinning. |
-| `ipvp node --ctrl :7357 [--mcast] [--mcast6] [--strict-token] [--state <f>] [--net-key <f>] [--metrics-addr 127.0.0.1:7358]` | Standalone UDP control-plane node with `/status` and `/metrics`. |
-| `ipvp relay --listen :7359` | Blind DERP-lite UDP relay forwarding opaque ciphertext by 16-byte group token. |
+| `ipvp node --ctrl :7357 [--mcast] [--mcast6] [--strict-token] [--state <f>] [--net-key <f>] [--relay <host:port>] [--metrics-addr 127.0.0.1:7358]` | Standalone UDP control-plane node with `/status` and `/metrics`. `--relay` (requires `--net-key`) joins a blind relay group. |
+| `ipvp relay --listen :7359` | Blind UDP relay: cookie-verified membership, max 32 members per group and 512 overall, forwards opaque datagrams to the other members of a 16-byte group. |
 | `ipvp announce-host --key <k> --service <lbl> [--port <n>] [--mcast] [--net-key <f>] [--once]` | Auto-discover non-loopback host IPs and publish records (host / container / VM friendly). |
 | `ipvp ports` | Print the RFC 6335-inspired optional preferred port registry. |
 
@@ -206,7 +220,7 @@ Optional unprivileged defaults (`7356–7380`, plus DNS bridge on `5354`) avoid 
 |---|---|---:|---|---|
 | Control | `ctrl` | `7357` | `udp` | UDP control plane (Kademlia DHT, gossip, resolve) |
 | Discovery | `mcast` | `7356` | `udp` | Dedicated IPv4 (`239.255.73.57`) / IPv6 (`ff02::7357`) multicast (avoids Linux bind clash with `:7357`) |
-| Control | `relay` | `7359` | `udp` | Blind DERP-lite WAN bootstrap / relay node |
+| Control | `relay` | `7359` | `udp` | Blind WAN relay for nodes behind NAT (`node`/`up --relay`) |
 | Local | `dns` | `5354` | `udp` | Local strict `*.ipvp` DNS bridge |
 | Local | `metrics` | `7358` | `tcp` | Local `/status` (JSON) and `/metrics` (Prometheus) |
 | Local | `proxy` | `7380` | `tcp` | Local HTTP / HTTPS `CONNECT` pinned proxy |
@@ -233,6 +247,16 @@ peer-darwin -> peer-linux (zero --peers, --net-key, QUIC):
 Deployed binary: ipvp 0.6.0 · doctor 6/6 [OK]
 ```
 
+The relay path has been verified end to end on one host (loopback, 2026-12-23): two nodes with no `--peers` between them, sharing only a `net_key` and a relay.
+
+```text
+relay  :27359 · node A :27357 --relay · node B :27457 --relay · serve-demo --peers A
+dial via B           -> [connected & pinned] ipvp://api.<zone_id> via v4 127.0.0.1:27361 (TLS 1.3 Ed25519 verified)
+resolve via B, no key -> record not found
+revoke on A, resolve on B -> record "api.<zone_id>" has been revoked
+node B status        -> peers: 0, relay: joined, stored: records=1 revocations=1
+```
+
 ## Quality Gates, Coverage & Module Layout
 
 ```bash
@@ -241,41 +265,53 @@ go vet ./...
 go test -race -cover ./...
 ```
 
-| Gate / Tool | Result | Measured Evidence (v0.6.0) |
+| Gate / Tool | Result | Measured Evidence (main, 2026-12-23) |
 |---|---|---|
-| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 36 Go files |
-| `go mod tidy` | CLEAN | Drift-checked on every CI run |
+| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 39 Go files |
+| `go mod tidy` | CLEAN | No drift in `go.mod` / `go.sum`; drift-checked on every CI run |
 | `staticcheck` | CLEAN | 0 issues |
-| `go test -race -cover` | PASS | 45/45 test functions passing, 0 data races, `82.8%` weighted mean coverage (CI floor: `80%`) |
-| `govulncheck` & `gosec` | CLEAN | 0 known Go vulnerabilities; `gosec -severity high` clean |
-| `speedup scan` | 0 FINDINGS | 37 files scanned (0 provable latency/allocation defects) |
-| `l0-graph check` | PASS | 0 cycles, 0 uncovered hotspots |
-| `slopless *.go` | CLEAN | 0 errors, 0 warnings (all 36 Go files <= 484 LoC) |
-| `lizard` | CCN <= 30 | `over_ccn_30: 0` |
-| `gitleaks` & hygiene | CLEAN | 0 secrets committed, 0 tracked junk (`*.key`, `*.netkey` gitignored) |
+| `go test -race -cover` | PASS | 60/60 test functions, 0 data races, `83.6%` statement coverage (2647/3165, CI floor: `80%`); 3 consecutive `-count=3` runs green |
+| Break-tests | 18/18 | Each fix in this cycle was disabled in turn and its regression test failed every time |
+| `govulncheck` & `gosec` | CLEAN | 0 known Go vulnerabilities; `gosec -severity high -confidence medium` clean |
+| `speedup scan` | 0 FINDINGS | 41 files scanned |
+| `slopless *.go` | CLEAN | 0 errors, 0 warnings (largest file `cmd_net.go`, 491 LoC) |
+| `lizard -C 30` | CLEAN | Highest cyclomatic complexity: `main` (30) |
+| `gitleaks` | CLEAN | 0 secrets in history (`*.key`, `*.netkey` gitignored) |
 
 ### Statement Coverage by Module
 
+Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow regenerates it for every tag.
+
 ![Statement coverage per Go file](docs/assets/coverage.svg)
 
-### Core Module Inventory (All 36 Go Files <= 484 LoC)
+### Core Module Inventory (39 Go Files, <= 491 LoC Each)
 
 | File(s) | Responsibility |
 |---|---|
 | `wire.go`, `records.go` | Fixed 10B header, TLV codec, opaque Ed25519 envelopes, `Delegation` & `ServiceRecord` verification |
 | `node.go`, `node_handlers.go`, `resolver.go`, `ratelimit.go` | UDP control plane, multicast (`%iface`), `CHALLENGE`, `PONG` nonce, grace window, per-IP token bucket |
 | `netkey.go`, `zone_revoke.go`, `kbuckets.go`, `cache.go` | AES-256-GCM admission (`AAD="IPVP-NET-V1"`), blind hashing, zone revocation, 256-bucket Kademlia, monotonic cache |
-| `tls_pin.go`, `quic_pin.go`, `relay.go` | Constant-time Ed25519 pinning on TLS 1.3 TCP & native QUIC, Happy Eyeballs, blind DERP-lite relay (`:7359`) |
+| `tls_pin.go`, `quic_pin.go`, `relay.go`, `relay_client.go` | Constant-time Ed25519 pinning on TLS 1.3 TCP & native QUIC, Happy Eyeballs, blind relay (`:7359`) and the node's relay membership |
 | `dns_bridge.go`, `proxy.go`, `resolver_install.go` | Strict `*.ipvp` DNS (`:5354`), pinned HTTP/`CONNECT` proxy (`:7380`), dry-run-first OS resolver config |
 | `hosts.go`, `config.go`, `ports.go`, `metrics.go`, `state.go`, `term.go` | Hot-reloading `PetnameStore`, `~/.ipvp/config`, port registry, `/status` & `/metrics`, persistence, ANSI helpers |
 | `main.go`, `cmd_keys.go`, `cmd_net.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy` |
-| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go` | 45 unit, integration, concurrency, CLI, daemon, and negative break-tests |
+| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go` | 60 unit, integration, concurrency, CLI, daemon, and negative break-tests |
 
 ## Known Boundaries & Roadmap
 
-1. **WAN relay live verification**: deploy a public EU VPS running `ipvp relay --listen :7359` to test cross-NAT traversal end-to-end.
-2. **Automated release reports**: every tagged release (`v*.*.*`) generates and attaches `IPVP-vX.Y.Z-Technical-Report.pdf` via `scripts/build_report.py` in `.github/workflows/release.yml`.
-3. **Homebrew tap publication**: `Formula/ipvp.rb` carries verified `v0.6.0` SHA256 checksums and is ready to sync to a dedicated tap repository.
+Done in this cycle:
+
+- **Relay client**: `node --relay` / `up --relay` join a blind relay group; verified end to end on loopback and in `TestRelayConnectsIsolatedNodes`.
+- **Relay hardening for public hosting**: cookie-verified membership, per-group and global caps, member-only forwarding, amplification factor 1.
+- **Release reports**: `release.yml` measures coverage, regenerates `coverage.svg` and builds `IPVP-vX.Y.Z-Technical-Report.pdf`; it stops instead of printing a default number when the measurement is missing. Not yet exercised by a tag (v0.6.0 predates it).
+
+Open:
+
+1. **WAN relay live verification**: run `ipvp relay` on a public host and two nodes behind different NATs. Needs a host.
+2. **Homebrew tap publication**: `Formula/ipvp.rb` matches the v0.6.0 release checksums; the `fabriziosalmi/homebrew-tap` repository does not exist yet.
+3. **Open-network cache pressure**: without `--net-key` anyone can sign records for their own zones, so the 4096-entry cache and the 1024-entry zone revocation table can be filled; new entries are then refused. Private networks (`--net-key`) are not exposed to this.
+4. **Datagram size**: measured with a 4-hop delegation chain and `--net-key`: 8 IPv6 endpoints give a 1190-byte sealed STORE, 16 give 1398, above the 1200-byte cap, so the record is not sent. A root-zone record with 16 IPv6 endpoints and a rotation key measures 725 bytes.
+5. **Relay lookups**: the relay replicates records by gossip; `FIND_RECORD` is not carried across it, and IPv6 multicast is used for discovery but not for lookups.
 
 ## Contributing, Security & License
 

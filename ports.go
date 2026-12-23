@@ -21,7 +21,7 @@ type ServiceDefault struct {
 var WellKnownServices = []ServiceDefault{
 	// Control & local infrastructure plane
 	{Name: "ctrl", Port: DefaultCtrlPort, Proto: ProtoUDP, Plane: "control", Description: "IPVP UDP control plane (Kademlia/gossip)"},
-	{Name: "relay", Port: 7359, Proto: ProtoUDP, Plane: "control", Description: "Optional WAN bootstrap / relay node"},
+	{Name: "relay", Port: 7359, Proto: ProtoUDP, Plane: "control", Description: "Optional blind WAN relay for nodes behind NAT"},
 	{Name: "dns", Port: 5354, Proto: ProtoUDP, Plane: "local", Description: "Local *.ipvp DNS bridge (avoids mDNS 5353)"},
 	{Name: "metrics", Port: 7358, Proto: ProtoTCP, Plane: "local", Description: "Local /status (JSON) and /metrics (Prometheus)"},
 	{Name: "proxy", Port: 7380, Proto: ProtoTCP, Plane: "local", Description: "Local HTTP/CONNECT pinned proxy for *.ipvp"},

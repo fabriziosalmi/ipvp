@@ -29,6 +29,7 @@ type ClientConfig struct {
 	State       string
 	Hosts       string
 	Peers       string
+	Relay       string
 }
 
 func DefaultClientConfig() ClientConfig {
@@ -99,6 +100,8 @@ func LoadClientConfig(path string) (ClientConfig, error) {
 			cfg.Hosts = v
 		case "peers":
 			cfg.Peers = v
+		case "relay":
+			cfg.Relay = v
 		}
 	}
 	return cfg, sc.Err()
@@ -126,8 +129,9 @@ net_key = %s
 state = %s
 hosts = %s
 peers = %s
+relay = %s
 `, cfg.Ctrl, cfg.DNS, cfg.Proxy, cfg.Metrics, cfg.Mcast, cfg.Mcast6,
-		cfg.StrictToken, cfg.NetKey, cfg.State, cfg.Hosts, cfg.Peers)
+		cfg.StrictToken, cfg.NetKey, cfg.State, cfg.Hosts, cfg.Peers, cfg.Relay)
 }
 
 func cmdInit(args []string) {
@@ -223,7 +227,10 @@ func cmdStatus(args []string) {
 	printSection(fmt.Sprintf("IPVP node status %s", cDim("("+url+")")))
 	fmt.Printf("  %s %ds\n", cBold("uptime:    "), s.UptimeSeconds)
 	fmt.Printf("  %s %d\n", cBold("peers:     "), s.Peers)
-	fmt.Printf("  %s %d active records\n", cBold("cache:     "), s.CacheActive)
+	fmt.Printf("  %s %d active records, %d zone revocations\n", cBold("cache:     "), s.CacheActive, s.ZoneRevocations)
+	if s.RelayJoined == 1 {
+		fmt.Printf("  %s joined\n", cBold("relay:     "))
+	}
 	fmt.Printf("  %s in=%d out=%d\n", cBold("packets:   "), s.PacketsIn, s.PacketsOut)
 	fmt.Printf("  %s records=%d revocations=%d\n", cBold("stored:    "), s.RecordsStored, s.RevocationsStored)
 	fmt.Printf("  %s rate_limited=%d net_dropped=%d challenges=%d\n",

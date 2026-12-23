@@ -30,8 +30,12 @@ jobs:
       - name: Generate Technical Report PDF
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq weasyprint >/dev/null
-          COV=$(go test -cover ./... | awk '/^ok/ {print $(NF-2)}' | head -n1)
-          python3 scripts/build_report.py --out "dist/IPVP-${GITHUB_REF_NAME}-Technical-Report.pdf" --coverage "${COV:-82.8%}"
+          go test -count=1 -coverprofile=coverage.out ./...
+          COV="$(go tool cover -func=coverage.out | awk '/^total:/ {print $3}')"
+          if [ -z "${COV}" ]; then echo "coverage measurement failed: refusing to publish a report without it"; exit 1; fi
+          mkdir -p dist
+          python3 scripts/coverage_svg.py coverage.out docs/assets/coverage.svg
+          python3 scripts/build_report.py --out "dist/IPVP-${GITHUB_REF_NAME}-Technical-Report.pdf" --coverage "${COV}"
 
       - name: Build release archives and checksums
         run: |

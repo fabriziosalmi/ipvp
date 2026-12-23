@@ -30,6 +30,7 @@ func cmdNode(args []string) {
 	strictToken := fs.Bool("strict-token", false, "require stateless MsgChallenge token on FIND_RECORD (anti-amplification)")
 	netKeyPath := fs.String("net-key", "", "offline-shared 32B network key file (enables AES-256-GCM silent-drop mode)")
 	metricsAddr := fs.String("metrics-addr", "", "optional local HTTP addr for /status (JSON) and /metrics (Prometheus)")
+	relay := fs.String("relay", "", "blind relay host:port to join (requires --net-key)")
 	_ = fs.Parse(args)
 
 	node, err := NewNode(*ctrl, splitCSV(*peers))
@@ -42,6 +43,11 @@ func cmdNode(args []string) {
 		log.Printf("[ipvp-node] fail-closed private net enabled (net_id=%s)", nc.NetID())
 	}
 	defer node.Close()
+	if *relay != "" {
+		if err := node.EnableRelay(*relay); err != nil {
+			log.Fatalf("[ipvp-node] relay: %v", err)
+		}
+	}
 
 	if *statePath != "" {
 		recs, ps, err := node.LoadState(*statePath)
@@ -90,7 +96,8 @@ func cmdNode(args []string) {
 			}
 		}()
 	}
-	log.Printf("[ipvp-node] listening on udp %s (peers=%v)", node.Addr(), splitCSV(*peers))
+	go node.ServeRelay(stop)
+	log.Printf("[ipvp-node] listening on udp %s (peers=%v relay=%q)", node.Addr(), splitCSV(*peers), *relay)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
