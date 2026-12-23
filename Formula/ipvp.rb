@@ -1,26 +1,26 @@
 class Ipvp < Formula
   desc "Decentralized dual-stack naming and transport protocol with TLS 1.3 / QUIC pinning"
   homepage "https://github.com/fabriziosalmi/ipvp"
-  version "0.6.0"
+  version "0.7.0"
   license "MIT"
 
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/fabriziosalmi/ipvp/releases/download/v#{version}/ipvp-v#{version}-darwin-arm64.tar.gz"
-      sha256 "3b5c53b1eb44d7ee32cdb61ccdbae9771fbfd3703b5329d2619a809723795052"
+      sha256 "c77f5522932e6334a4b5e5c24653e6254e9686cc1e9c975eb01991e9b4ab99bd"
     else
       url "https://github.com/fabriziosalmi/ipvp/releases/download/v#{version}/ipvp-v#{version}-darwin-amd64.tar.gz"
-      sha256 "e139f614642c5fe8d124b260d584c3fce35edeebc7acd2b0f4b1d23a47ae1a6b"
+      sha256 "3752baaf8e773cc9a8677581d1530bbaf006a7ca12b291eafc8d2a825654980a"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
       url "https://github.com/fabriziosalmi/ipvp/releases/download/v#{version}/ipvp-v#{version}-linux-arm64.tar.gz"
-      sha256 "d6779756c8250bb40ef46a0cc4760207ab4db5656d6ffab94c9b69cde3d0caa2"
+      sha256 "fb76b8b183b12394c6073e9ff231284302f506fa67d504d660b7dd2f4c92caba"
     else
       url "https://github.com/fabriziosalmi/ipvp/releases/download/v#{version}/ipvp-v#{version}-linux-amd64.tar.gz"
-      sha256 "637254ee923b67d08024e3d9765686affef1869b818a3a526156f6ab66cff516"
+      sha256 "e42076eb2c5548ae768821e10eda0f1b81b4715d68108d09abb105d26acedc6a"
     end
   end
 
