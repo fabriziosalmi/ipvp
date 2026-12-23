@@ -1,4 +1,4 @@
-# IPVP v0.7.0
+# IPVP v0.7.1
 
 [![CI](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml/badge.svg)](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/fabriziosalmi/ipvp)](https://github.com/fabriziosalmi/ipvp/releases/latest)
@@ -26,7 +26,7 @@ Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and tran
 
 IPVP needs no central DNS hierarchy, domain registrar, or Certificate Authority: every root identity is anchored directly to a self-certifying Ed25519 public key (`zone_id = base32(sha256(pubkey)[:10])`). Services publish opaque, signed binary TLV records carrying explicit `(family, ip, port, priority, weight)` endpoints, optional multi-hop delegations, and mandatory target public keys verified in constant time during TLS 1.3 and native QUIC handshakes.
 
-![IPVP v0.7.0 two-lock architecture](docs/assets/architecture.svg)
+![IPVP v0.7.1 two-lock architecture](docs/assets/architecture.svg)
 
 ### Minimal Dependencies
 
@@ -44,7 +44,7 @@ IPVP needs no central DNS hierarchy, domain registrar, or Certificate Authority:
 | **Zero CA dependency** | Peer TLS 1.3 and QUIC certificates verified by constant-time Ed25519 raw public-key comparison (`tls_pin.go`, `quic_pin.go`). | CA compromise, DNS hijacking, and MITM proxies |
 | **Monotonic revocation** | Cache rejects older `seq` numbers and keeps expired records as seq high-water marks for 24h+300s; nodes withhold records under a revoked zone and return the `ZoneRevocation` instead; the resolver collects answers for a `120ms` grace window and rejects tombstoned or zone-revoked records (`cache.go`, `resolver.go`). | Split-brain replay of stale signed records |
 
-| Dimension | IPVP v0.7.0 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
+| Dimension | IPVP v0.7.1 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
 |---|---|---|---|---|
 | **Root of trust** | Self-certifying Ed25519 pubkey | ICANN + public CAs | None (LAN trust) | Central coordination server |
 | **Service port** | Explicit in signed TLV record | Separate SRV (rarely enforced) | Local SRV (unsigned) | External / user-managed |
@@ -324,7 +324,7 @@ Open:
 3. **Open-network cache pressure**: without `--net-key` anyone can sign records for their own zones, so the 4096-entry cache and the 1024-entry zone revocation table can be filled; new entries are then refused. Private networks (`--net-key`) are not exposed to this.
 4. **Datagram size**: measured with a 4-hop delegation chain and `--net-key`: 8 IPv6 endpoints give a 1190-byte sealed STORE, 16 give 1398, above the 1200-byte cap, so the record is not sent. A root-zone record with 16 IPv6 endpoints and a rotation key measures 725 bytes.
 5. **Relay lookups**: the relay replicates records by gossip; `FIND_RECORD` is not carried across it, and IPv6 multicast is used for discovery but not for lookups.
-6. **Cross-host re-verification of v0.7.0**: the darwin/linux LAN run above was done on v0.6.0; the relay, multicast announce and zone revocation changes of v0.7.0 have been verified on one host only.
+6. **Cross-host re-verification of v0.7.x**: the darwin/linux LAN run above was done on v0.6.0; the relay, multicast announce and zone revocation changes of v0.7.0 and the `serve-demo --mcast` control address of v0.7.1 have been verified on one host only.
 
 ## Contributing, Security & License
 
