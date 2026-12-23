@@ -6,10 +6,12 @@ import (
 )
 
 // ServiceDefault defines an optional preferred port and transport for a well-known IPVP service name.
-// Following RFC 6335 / DNS-SD principles, these are convenience defaults only: the authoritative port
-// and protocol are always read from the signed ServiceRecord.
+// These are convenience defaults only: the authoritative port and protocol are always read
+// from the signed ServiceRecord.
 //
-// Range 7353-7380 avoids system ports (<1024), mDNS (5353), STUN/DTLS (7350, RFC 7350), and common dev ports (3000/8080).
+// The defaults (5354, 7356-7370, 7380) are not assigned to IPVP by IANA and some overlap IANA
+// registrations (7300-7359 swx, 7365 lcm-server, 5354 mdnsresponder IPC). They avoid system
+// ports (<1024), mDNS (5353), and common dev ports (3000/8080).
 type ServiceDefault struct {
 	Name        string
 	Port        uint16

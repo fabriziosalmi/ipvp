@@ -238,3 +238,13 @@ func cmdStatus(args []string) {
 	fmt.Printf("  %s invalid_frames=%d invalid_records=%d pongs_ok=%d pongs_rej=%d\n",
 		cBold("validation:"), s.InvalidFrames, s.InvalidRecords, s.PongsAccepted, s.PongsRejected)
 }
+
+// demoCtrlAddr picks the serve-demo control-plane address. With --mcast and no
+// explicit --ctrl it binds every interface: a loopback socket cannot send the
+// multicast beacon, and LAN peers would learn an unreachable 127.0.0.1 address.
+func demoCtrlAddr(ctrl string, explicit, mcast bool) string {
+	if mcast && !explicit {
+		return ":0"
+	}
+	return ctrl
+}

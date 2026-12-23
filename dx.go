@@ -168,17 +168,32 @@ func checkTCPBind(addr string) error {
 }
 
 func cmdDoctor(args []string) {
+	if !runDoctor(args) {
+		os.Exit(1)
+	}
+}
+
+// runDoctor checks the addresses and files `ipvp up` will use: defaults come from
+// ~/.ipvp/config (written by `ipvp init`), flags override them. It reports false
+// when a configured file is invalid.
+func runDoctor(args []string) bool {
+	cfg, cfgErr := LoadClientConfig(DefaultConfigPath())
 	fs := flag.NewFlagSet("doctor", flag.ExitOnError)
-	ctrl := fs.String("ctrl", fmt.Sprintf(":%d", DefaultCtrlPort), "UDP control-plane addr to check")
-	dns := fs.String("dns", "127.0.0.1:5354", "DNS bridge UDP addr to check")
-	proxy := fs.String("proxy", "127.0.0.1:7380", "proxy TCP addr to check")
-	netKey := fs.String("net-key", "", "optional net_key file to validate")
-	state := fs.String("state", "", "optional state file to validate")
-	hosts := fs.String("hosts", DefaultHostsPath(), "petname hosts file path")
+	ctrl := fs.String("ctrl", cfg.Ctrl, "UDP control-plane addr to check")
+	dns := fs.String("dns", cfg.DNS, "DNS bridge UDP addr to check")
+	proxy := fs.String("proxy", cfg.Proxy, "proxy TCP addr to check")
+	metrics := fs.String("metrics", cfg.Metrics, "metrics TCP addr to check")
+	netKey := fs.String("net-key", cfg.NetKey, "net_key file to validate")
+	state := fs.String("state", cfg.State, "state file to validate")
+	hosts := fs.String("hosts", cfg.Hosts, "petname hosts file path")
 	_ = fs.Parse(args)
 
 	printSection(fmt.Sprintf("ipvp doctor (%s/%s, %s)", runtime.GOOS, runtime.GOARCH, runtime.Version()))
 	ok := true
+	if cfgErr != nil {
+		fmt.Printf("%s config:        %v\n", badgeFail(), cfgErr)
+		ok = false
+	}
 
 	// 1. IPv6 loopback check
 	if ln6, err := net.Listen("tcp6", "[::1]:0"); err != nil {
@@ -197,6 +212,7 @@ func cmdDoctor(args []string) {
 		{"ctrl udp", *ctrl, false},
 		{"dns udp", *dns, false},
 		{"proxy tcp", *proxy, true},
+		{"metrics tcp", *metrics, true},
 	} {
 		if tc.addr == "" {
 			continue
@@ -224,7 +240,7 @@ func cmdDoctor(args []string) {
 		}
 	}
 
-	// 4. Optional net_key validation
+	// 4. net_key validation
 	if *netKey != "" {
 		if nc, err := LoadNetCipher(*netKey); err != nil {
 			fmt.Printf("%s net_key:       %v\n", badgeFail(), err)
@@ -234,7 +250,7 @@ func cmdDoctor(args []string) {
 		}
 	}
 
-	// 5. Optional state file validation
+	// 5. State file validation (a missing file is valid: nothing saved yet)
 	if *state != "" {
 		tmpNode, err := NewNode("127.0.0.1:0", nil)
 		if err == nil {
@@ -256,10 +272,7 @@ func cmdDoctor(args []string) {
 	} else {
 		fmt.Printf("%s petnames:      %d entries %s\n", badgeOK(), len(pm), cDim("("+*hosts+")"))
 	}
-
-	if !ok {
-		os.Exit(1)
-	}
+	return ok
 }
 
 func cmdUp(args []string) {

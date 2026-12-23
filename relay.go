@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// BlindRelay is a minimal DERP-lite UDP relay for peers behind NAT.
+// BlindRelay is a minimal blind UDP relay for peers behind NAT.
 // It never holds net_key and never decrypts payloads: it only forwards opaque datagrams
 // among clients that proved they own their address and share the same 16-byte group token.
 //
