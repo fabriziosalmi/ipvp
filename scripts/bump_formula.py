@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Point Formula/ipvp.rb at a published release.
+"""Point the tap formula (homebrew-ipvp Formula/ipvp.rb) at a published release.
 
 Usage:
     python3 scripts/bump_formula.py <formula.rb> <version> <SHA256SUMS>
