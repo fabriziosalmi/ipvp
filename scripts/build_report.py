@@ -65,13 +65,13 @@ def build_html(version: str, sha: str, cov_line: str) -> str:
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
-<title>IPVP v{html.escape(version)} — Technical Report</title>
+<title>IPVP v{html.escape(version)}: Technical Report</title>
 <style>
   @page {{
     size: A4 portrait;
     margin: 12mm 12mm 13mm 12mm;
     @top-left {{
-      content: "IPVP v{html.escape(version)} — Technical Specification & Report";
+      content: "IPVP v{html.escape(version)} Technical Specification & Report";
       font-family: Helvetica, Arial, sans-serif;
       font-size: 7.2pt; color: #555555; white-space: nowrap;
       border-bottom: 0.5pt solid #cccccc; padding-bottom: 2pt; width: 100%;
@@ -156,20 +156,20 @@ def build_html(version: str, sha: str, cov_line: str) -> str:
   <table>
     <tr><th style="width:26%;">Scenario</th><th style="width:30%;">IPVP Mechanism</th><th style="width:44%;">Practical Benefit</th></tr>
     <tr><td><strong>Private homelab &amp; VM fleets</strong></td><td><code>announce-host</code>, <code>--mcast</code>/<code>--mcast6</code>, <code>PetnameStore</code></td><td>Services advertise IPv4/IPv6 + port directly without internal DNS or CA infrastructure.</td></tr>
-    <tr><td><strong>Zero-CA internal APIs &amp; admin UIs</strong></td><td><code>--net-key</code> silent drop, blind <code>HMAC-SHA256</code></td><td>Scanners receive zero replies; names never appear in plaintext on wire or DNS logs.</td></tr>
+    <tr><td><strong>Zero-CA internal APIs &amp; admin UIs</strong></td><td><code>--net-key</code> silent drop, blind <code>HMAC-SHA256</code></td><td>With <code>--net-key</code>, the control plane answers nothing that is not sealed with the key; names travel as blind hashes, never to upstream DNS.</td></tr>
     <tr><td><strong>Agent-to-agent / MCP endpoints</strong></td><td><code>mcp-bridge</code> (<code>:7363</code>), Ed25519 pin</td><td>Connect local <code>stdio</code> agents to remote MCP servers without public exposure.</td></tr>
     <tr><td><strong>Air-gapped LANs &amp; field kits</strong></td><td><code>init --private</code>, <code>pair</code>, <code>qr</code>, mcast <code>:7356</code></td><td>Onboard isolated peers offline by scanning a terminal QR code.</td></tr>
-    <tr><td><strong>Delegated staging / contractors</strong></td><td><code>delegate</code> (max 4 hops), <code>revoke-zone</code></td><td>Revoke an entire subtree immediately via one parent-signed <code>Env 0x03</code> envelope.</td></tr>
+    <tr><td><strong>Delegated staging / contractors</strong></td><td><code>delegate</code> (max 4 hops), <code>revoke-zone</code></td><td>Revoke an entire subtree with one parent-signed <code>Env 0x03</code> envelope, spread by gossip.</td></tr>
     <tr><td><strong>Multi-site edge across NAT</strong></td><td><code>relay :7359</code>, Happy Eyeballs v4/v6</td><td>Self-hosted blind relay forwards ciphertext without holding <code>net_key</code>.</td></tr>
     <tr><td><strong>Drop-in browser &amp; CLI access</strong></td><td><code>dns-bridge :5354</code>, <code>proxy :7380</code>, <code>export-caddy</code></td><td>Use <code>*.ipvp</code> names from standard clients with strict Ed25519 pinning underneath.</td></tr>
-    <tr><td><strong>Zero-downtime key rotation</strong></td><td><code>rotate</code>, <code>next_target_pubkey</code></td><td>Roll service keys without waiting for CA issuance or DNS TTL expiry.</td></tr>
+    <tr><td><strong>Zero-downtime key rotation</strong></td><td><code>rotate</code>, <code>next_target_pubkey</code></td><td>Clients accept the current or the announced next key during the rollover.</td></tr>
   </table>
 
   <div class="pb"></div>
   <h2>3. Resolution Flow &amp; Multi-Hop Delegation</h2>
   <div class="fig">
     {seq_svg}
-    <div class="cap"><strong>Figure 2.</strong> End-to-end resolution, anti-amplification challenge, blind relay forwarding, <code>120ms</code> revocation grace window, and constant-time Ed25519 pinning.</div>
+    <div class="cap"><strong>Figure 2.</strong> End-to-end resolution, anti-amplification challenge, record replication through the blind relay (lookups are not relayed), <code>120ms</code> revocation grace window, and constant-time Ed25519 pinning.</div>
   </div>
   <div class="fig">
     {del_svg}
@@ -179,7 +179,7 @@ def build_html(version: str, sha: str, cov_line: str) -> str:
   <h2>4. Preferred Port Registry &amp; Statement Coverage</h2>
   <div class="fig">
     {ports_svg}
-    <div class="cap"><strong>Figure 4.</strong> Optional RFC 6335-inspired IPVP port registry (<code>7356–7380</code> + <code>5354</code> DNS bridge) avoiding <code>&lt;1024</code>, mDNS <code>5353</code>, and RFC 7350 <code>7350</code>.</div>
+    <div class="cap"><strong>Figure 4.</strong> Optional IPVP port defaults (<code>7356-7370</code>, <code>7380</code>, <code>5354</code> DNS bridge), not IANA-assigned and overridable; a signed <code>ServiceRecord</code> names the real port.</div>
   </div>
   <div class="fig">
     {cov_svg}
