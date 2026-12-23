@@ -11,7 +11,7 @@ import (
 
 // Version and Commit can be overridden at build time via -ldflags.
 var (
-	Version = "0.7.0"
+	Version = "0.7.1"
 	Commit  = "dev"
 )
 
@@ -78,7 +78,7 @@ func main() {
 	case "mcp-bridge":
 		cmdMCPBridge(os.Args[2:])
 	default:
-		fmt.Fprintf(os.Stderr, "%s unknown command %q — run %s for available commands\n",
+		fmt.Fprintf(os.Stderr, "%s unknown command %q: run %s for available commands\n",
 			cRed("✗"), os.Args[1], cBold("ipvp help"))
 		os.Exit(1)
 	}
@@ -86,7 +86,7 @@ func main() {
 
 func usage() {
 	fmt.Printf("%s %s %s\n", cBold("ipvp"), cCyan("v"+Version),
-		cDim("— decentralized dual-stack naming & pinned TLS 1.3 / QUIC"))
+		cDim("decentralized dual-stack naming & pinned TLS 1.3 / QUIC"))
 	fmt.Println()
 	printSection("Getting started")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "init")), "create ~/.ipvp/{root.key,mesh.netkey,config} [--private] [--force]")
@@ -99,9 +99,9 @@ func usage() {
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "resolve")), "resolve a name or petname and verify its signature chain")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "dial")), "auto-dial (TCP/TLS 1.3 or QUIC) with mandatory Ed25519 pinning")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "node")), "run standalone control-plane node [--mcast] [--mcast6] [--strict-token]")
-	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "relay")), "run blind DERP-lite UDP relay [--listen :7359]")
+	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "relay")), "run a blind UDP relay for nodes behind NAT [--listen :7359]")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "announce-host")), "auto-announce host IPs into the mesh [--service api] [--once]")
-	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "ports")), "list optional preferred ports (7353-7380, RFC 6335-inspired)")
+	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "ports")), "list optional preferred port defaults (5354, 7356-7380)")
 	fmt.Println()
 	printSection("Keys, pairing & delegation")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "keygen")), "generate an Ed25519 zone keypair [--out ipvp.key]")

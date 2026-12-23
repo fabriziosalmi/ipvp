@@ -1,4 +1,4 @@
-# IPVP v0.7.0
+# IPVP v0.7.1
 
 [![CI](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml/badge.svg)](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/fabriziosalmi/ipvp)](https://github.com/fabriziosalmi/ipvp/releases/latest)
@@ -6,7 +6,7 @@
 
 Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and transport protocol with offline-shared AES-256-GCM network admission, multi-hop Ed25519 delegation, parent-signed zone revocation, 256-bucket Kademlia routing, and mandatory TLS 1.3 / native QUIC public-key pinning.
 
-`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `60 tests (-race)` · `83.6% coverage` · `39 Go files (<= 491 LoC)`
+`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `62 tests (-race)` · `83.8% coverage` · `40 Go files (<= 493 LoC)`
 
 ## Table of Contents
 
@@ -24,9 +24,9 @@ Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and tran
 
 ## Overview & Architecture
 
-IPVP eliminates central DNS hierarchies, domain registrars, and Certificate Authorities by anchoring every root identity directly to a self-certifying Ed25519 public key (`zone_id = base32(sha256(pubkey)[:10])`). Services publish opaque, signed binary TLV records carrying explicit `(family, ip, port, priority, weight)` endpoints, optional multi-hop delegations, and mandatory target public keys verified in constant time during TLS 1.3 and native QUIC handshakes.
+IPVP needs no central DNS hierarchy, domain registrar, or Certificate Authority: every root identity is anchored directly to a self-certifying Ed25519 public key (`zone_id = base32(sha256(pubkey)[:10])`). Services publish opaque, signed binary TLV records carrying explicit `(family, ip, port, priority, weight)` endpoints, optional multi-hop delegations, and mandatory target public keys verified in constant time during TLS 1.3 and native QUIC handshakes.
 
-![IPVP v0.7.0 two-lock architecture](docs/assets/architecture.svg)
+![IPVP v0.7.1 two-lock architecture](docs/assets/architecture.svg)
 
 ### Minimal Dependencies
 
@@ -44,7 +44,7 @@ IPVP eliminates central DNS hierarchies, domain registrars, and Certificate Auth
 | **Zero CA dependency** | Peer TLS 1.3 and QUIC certificates verified by constant-time Ed25519 raw public-key comparison (`tls_pin.go`, `quic_pin.go`). | CA compromise, DNS hijacking, and MITM proxies |
 | **Monotonic revocation** | Cache rejects older `seq` numbers and keeps expired records as seq high-water marks for 24h+300s; nodes withhold records under a revoked zone and return the `ZoneRevocation` instead; the resolver collects answers for a `120ms` grace window and rejects tombstoned or zone-revoked records (`cache.go`, `resolver.go`). | Split-brain replay of stale signed records |
 
-| Dimension | IPVP v0.7.0 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
+| Dimension | IPVP v0.7.1 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
 |---|---|---|---|---|
 | **Root of trust** | Self-certifying Ed25519 pubkey | ICANN + public CAs | None (LAN trust) | Central coordination server |
 | **Service port** | Explicit in signed TLV record | Separate SRV (rarely enforced) | Local SRV (unsigned) | External / user-managed |
@@ -60,13 +60,13 @@ IPVP fits environments where central DNS, public CAs, or SaaS coordination serve
 | Scenario | IPVP Mechanism Used | Practical Benefit |
 |---|---|---|
 | **Private homelab & virtualization fleets** | `announce-host`, `--mcast`/`--mcast6`, `alias` (`PetnameStore`) | Hosts and containers advertise their own IPv4/IPv6 + port without editing `/etc/hosts` or running internal DNS/CA infrastructure. |
-| **Zero-CA internal APIs & admin panels** | `--net-key` silent drop, blind `HMAC-SHA256` DHT hash, Ed25519 pinning | Unauthorized scanners get zero packets back; record names never appear in plaintext on the wire or in DNS logs. |
+| **Zero-CA internal APIs & admin panels** | `--net-key` silent drop, blind `HMAC-SHA256` DHT hash, Ed25519 pinning | With `--net-key`, the control plane sends nothing back to packets that are not sealed with the key (service ports still accept TLS handshakes); record names travel as blind hashes and are never sent to upstream DNS. |
 | **Agent-to-agent / MCP tool endpoints** | `mcp-bridge` (port `7363`), constant-time pinning | Connect local AI agents (`stdio`) to remote MCP servers without exposing endpoints publicly or managing short-lived TLS certs. |
 | **Air-gapped LANs & field kits** | `init --private`, `pair`, `qr`, multicast `:7356` | Onboard isolated laptops or field nodes by scanning a terminal QR code offline; zero internet or upstream DNS required. |
-| **Delegated staging / contractor zones** | `delegate` (max 4 hops), `revoke-zone` (`Env 0x03`) | Hand out a scoped sub-zone key and revoke the entire subtree instantly with one parent-signed message, even if the child key is compromised. |
+| **Delegated staging / contractor zones** | `delegate` (max 4 hops), `revoke-zone` (`Env 0x03`) | Hand out a scoped sub-zone key and revoke the entire subtree with one parent-signed message, even if the child key is compromised; nodes that receive it by gossip stop serving the subtree. |
 | **Multi-site edge nodes across NAT** | `relay :7359`, `node`/`up --relay`, Happy Eyeballs v4/v6 | Nodes behind NAT join a self-hosted relay group derived from `net_key`; the relay forwards sealed datagrams it cannot read and never holds `net_key` or Ed25519 private keys. |
 | **Drop-in browser & CLI access** | `dns-bridge :5354`, `proxy :7380`, `install-resolver`, `export-caddy` | Use `*.ipvp` names from standard tools (`curl`, browsers, Caddy) while keeping strict Ed25519 public-key pinning underneath. |
-| **Zero-downtime key rotation** | `rotate`, `next_target_pubkey` | Roll service keys in production without disconnecting clients or waiting for CA issuance and DNS TTL expiration. |
+| **Zero-downtime key rotation** | `rotate`, `next_target_pubkey` | Clients accept the current or the announced next key while the service rolls over, with no CA issuance or DNS TTL to wait for. |
 
 ```bash
 # Example: private fleet service + MCP bridge with offline pairing
@@ -80,22 +80,30 @@ ipvp mcp-bridge --name mcp.<zone_id> --mcast --net-key ~/.ipvp/mesh.netkey
 # Install the release binary (macOS arm64/amd64, Linux amd64/arm64)
 brew install fabriziosalmi/ipvp/ipvp
 
-# Or build from source with embedded commit hash
+# Or build from source with embedded commit hash (then run ./ipvp)
 go build -trimpath -ldflags "-X main.Commit=$(git rev-parse --short HEAD)" -o ipvp .
 
-# 1. Bootstrap local Ed25519 root key, 32B AES-256-GCM mesh.netkey, and ~/.ipvp/config (0600)
-./ipvp init --private
+# 1. Create the Ed25519 root key, a 32B AES-256-GCM mesh.netkey, and ~/.ipvp/config (all 0600).
+#    The printed ipvp-net:// pairing URI contains the network key: treat it as a secret.
+ipvp init --private
 
-# 2. Validate IPv6 loopback, ports (7357/5354/7380), multicast v4, keys, and state (6 checks)
-./ipvp doctor
+# 2. Check IPv6 loopback, the ctrl/dns/proxy/metrics ports, IPv4 multicast,
+#    and the net_key and state file named in ~/.ipvp/config
+ipvp doctor
 
-# 3. Start unified daemon (ctrl :7357, mcast :7356, dns :5354, proxy :7380, metrics :7358)
-./ipvp up --mcast --mcast6
+# 3. Start the unified daemon (ctrl :7357, mcast :7356, dns :5354, proxy :7380, metrics :7358)
+ipvp up --mcast --mcast6
 
-# 4. Inspect live node counters or pair another device offline via URI / terminal QR
-./ipvp status
-./ipvp qr --net-key ~/.ipvp/mesh.netkey
-./ipvp dial --name api.<zone_id> --mcast --net-key ~/.ipvp/mesh.netkey
+# 4. In a second terminal, publish a pinned demo service under your root zone
+#    (init prints zone_id; the service listens on 127.0.0.1:7361)
+ipvp serve-demo --key ~/.ipvp/root.key --service api --mcast --net-key ~/.ipvp/mesh.netkey
+
+# 5. Resolve and dial it with Ed25519 pinning, then look at the node counters
+ipvp dial --name api.<zone_id> --mcast --net-key ~/.ipvp/mesh.netkey
+ipvp status
+
+# 6. Pair another device offline: scan the QR code, or import the URI there with ipvp pair
+ipvp qr --net-key ~/.ipvp/mesh.netkey
 ```
 
 ## Binary Wire Format & Envelopes
@@ -172,7 +180,7 @@ A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) t
 | Command | Purpose & Key Flags |
 |---|---|
 | `ipvp init [--dir ~/.ipvp] [--private] [--force]` | Bootstrap `root.key`, optional `mesh.netkey`, and `~/.ipvp/config` (`0600`). |
-| `ipvp doctor [--ctrl :7357] [--dns 127.0.0.1:5354] [--proxy 127.0.0.1:7380] [--net-key <f>] [--state <f>]` | Run 6 readiness checks (IPv6 loopback, ports, multicast v4, keys, state). |
+| `ipvp doctor [--ctrl <a>] [--dns <a>] [--proxy <a>] [--metrics <a>] [--net-key <f>] [--state <f>]` | Check IPv6 loopback, the four ports, IPv4 multicast, net_key, state, and petnames; defaults come from `~/.ipvp/config`, exit 1 if a configured file is invalid. |
 | `ipvp up [--relay <host:port>]` | Run unified daemon (`node` + `dns-bridge` + `proxy` + `metrics`, optional relay link) reading `~/.ipvp/config`. |
 | `ipvp status [--addr 127.0.0.1:7358]` | Print live counters dashboard from `/status`. |
 | `ipvp version` / `ipvp help` | Print version/commit or grouped command summary. |
@@ -186,7 +194,7 @@ A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) t
 | `ipvp node --ctrl :7357 [--mcast] [--mcast6] [--strict-token] [--state <f>] [--net-key <f>] [--relay <host:port>] [--metrics-addr 127.0.0.1:7358]` | Standalone UDP control-plane node with `/status` and `/metrics`. `--relay` (requires `--net-key`) joins a blind relay group. |
 | `ipvp relay --listen :7359` | Blind UDP relay: cookie-verified membership, max 32 members per group and 512 overall, forwards opaque datagrams to the other members of a 16-byte group. |
 | `ipvp announce-host --key <k> --service <lbl> [--port <n>] [--mcast] [--net-key <f>] [--once]` | Auto-discover non-loopback host IPs and publish records (host / container / VM friendly). |
-| `ipvp ports` | Print the RFC 6335-inspired optional preferred port registry. |
+| `ipvp ports` | Print the optional preferred port defaults. |
 
 ### Keys, Pairing & Delegation
 | Command | Purpose & Key Flags |
@@ -215,7 +223,7 @@ CLI output automatically respects `NO_COLOR`, `TERM=dumb`, and non-TTY pipes (`t
 
 ## Preferred Port Registry
 
-Optional unprivileged defaults (`7356–7380`, plus DNS bridge on `5354`) avoid `<1024`, macOS `mDNSResponder` (`5353`), and IANA RFC 7350 (`7350`). A signed `ServiceRecord` always overrides defaults.
+Optional unprivileged defaults: `7356-7370` and `7380`, plus the DNS bridge on `5354`. They are not assigned to IPVP by IANA, and some overlap IANA registrations (`7300-7359` is registered to `swx`, `7365` to `lcm-server`, `5354` to `mdnsresponder` IPC); every one is a flag or config value, and a signed `ServiceRecord` always names the real service port. They avoid ports below `1024` and mDNS (`5353`).
 
 ![IPVP preferred port registry map](docs/assets/ports.svg)
 
@@ -270,15 +278,15 @@ go test -race -cover ./...
 
 | Gate / Tool | Result | Measured Evidence (main, 2026-12-23) |
 |---|---|---|
-| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 39 Go files |
+| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 40 Go files |
 | `go mod tidy` | CLEAN | No drift in `go.mod` / `go.sum`; drift-checked on every CI run |
 | `staticcheck` | CLEAN | 0 issues |
-| `go test -race -cover` | PASS | 60/60 test functions, 0 data races, `83.6%` statement coverage (2647/3165, CI floor: `80%`); 3 consecutive `-count=3` runs green |
-| Break-tests | 18/18 | Each fix in this cycle was disabled in turn and its regression test failed every time |
-| `govulncheck` & `gosec` | CLEAN | 0 known Go vulnerabilities; `gosec -severity high -confidence medium` clean |
-| `speedup scan` | 0 FINDINGS | 41 files scanned |
-| `slopless *.go` | CLEAN | 0 errors, 0 warnings (largest file `cmd_net.go`, 491 LoC) |
-| `lizard -C 30` | CLEAN | Highest cyclomatic complexity: `main` (30) |
+| `go test -race -cover` | PASS | 62/62 test functions, 0 data races, `83.8%` statement coverage (2662/3177, CI floor: `80%`); 3 consecutive `-count=3` runs green |
+| Break-tests | 22/22 | Each fix of v0.7.0 (18) and of the public-surface review (4: `doctor` config defaults for net_key and state, `serve-demo --mcast` control address both ways) was disabled in turn and its regression test failed every time |
+| `govulncheck` & `gosec` | CLEAN | 0 known Go vulnerabilities; `gosec -severity high -confidence medium -exclude=G115` clean (as in CI; G115 integer-conversion warnings are excluded, 28 at this commit) |
+| `speedup scan` | 0 FINDINGS | 42 files scanned |
+| `slopless *.go` | CLEAN | 0 errors, 0 warnings (largest file `cmd_net.go`, 493 LoC) |
+| `lizard -C 30` | CLEAN | Non-test code; highest cyclomatic complexity `main` (30). One test function, `TestValidationAndStateCorruptionEdges`, measures 34 |
 | `gitleaks` | CLEAN | 0 secrets in history (`*.key`, `*.netkey` gitignored) |
 
 ### Statement Coverage by Module
@@ -287,7 +295,7 @@ Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow 
 
 ![Statement coverage per Go file](docs/assets/coverage.svg)
 
-### Core Module Inventory (39 Go Files, <= 491 LoC Each)
+### Core Module Inventory (40 Go Files, <= 493 LoC Each)
 
 | File(s) | Responsibility |
 |---|---|
@@ -298,7 +306,7 @@ Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow 
 | `dns_bridge.go`, `proxy.go`, `resolver_install.go` | Strict `*.ipvp` DNS (`:5354`), pinned HTTP/`CONNECT` proxy (`:7380`), dry-run-first OS resolver config |
 | `hosts.go`, `config.go`, `ports.go`, `metrics.go`, `state.go`, `term.go` | Hot-reloading `PetnameStore`, `~/.ipvp/config`, port registry, `/status` & `/metrics`, persistence, ANSI helpers |
 | `main.go`, `cmd_keys.go`, `cmd_net.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy` |
-| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go` | 60 unit, integration, concurrency, CLI, daemon, and negative break-tests |
+| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go` | 62 unit, integration, concurrency, CLI, daemon, and negative break-tests |
 
 ## Known Boundaries & Roadmap
 
@@ -316,7 +324,7 @@ Open:
 3. **Open-network cache pressure**: without `--net-key` anyone can sign records for their own zones, so the 4096-entry cache and the 1024-entry zone revocation table can be filled; new entries are then refused. Private networks (`--net-key`) are not exposed to this.
 4. **Datagram size**: measured with a 4-hop delegation chain and `--net-key`: 8 IPv6 endpoints give a 1190-byte sealed STORE, 16 give 1398, above the 1200-byte cap, so the record is not sent. A root-zone record with 16 IPv6 endpoints and a rotation key measures 725 bytes.
 5. **Relay lookups**: the relay replicates records by gossip; `FIND_RECORD` is not carried across it, and IPv6 multicast is used for discovery but not for lookups.
-6. **Cross-host re-verification of v0.7.0**: the darwin/linux LAN run above was done on v0.6.0; the relay, multicast announce and zone revocation changes of v0.7.0 have been verified on one host only.
+6. **Cross-host re-verification of v0.7.x**: the darwin/linux LAN run above was done on v0.6.0; the relay, multicast announce and zone revocation changes of v0.7.0 and the `serve-demo --mcast` control address of v0.7.1 have been verified on one host only.
 
 ## Contributing, Security & License
 
