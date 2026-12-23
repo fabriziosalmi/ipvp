@@ -355,5 +355,3 @@ func decodeEndpoint(b []byte) (Endpoint, error) {
 		Weight:   binary.BigEndian.Uint16(b[off+4 : off+6]),
 	}, nil
 }
-
-// Delegation proves that a parent zone delegated child_label to child_pubkey.

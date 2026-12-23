@@ -40,10 +40,16 @@ type NodeStats struct {
 	RevocationsStored uint64 `json:"revocations_stored"`
 	PongsAccepted     uint64 `json:"pongs_accepted"`
 	PongsRejected     uint64 `json:"pongs_rejected"`
+	ZoneRevocations   int    `json:"zone_revocations"`
+	RelayJoined       uint64 `json:"relay_joined"`
 }
 
 func (n *Node) Stats() NodeStats {
 	now := time.Now()
+	var relayJoined uint64
+	if n.RelayJoined() {
+		relayJoined = 1
+	}
 	return NodeStats{
 		UptimeSeconds:     int64(now.Sub(n.stats.startedAt).Seconds()),
 		Peers:             len(n.Peers()),
@@ -59,6 +65,8 @@ func (n *Node) Stats() NodeStats {
 		RevocationsStored: n.stats.revocationsStored.Load(),
 		PongsAccepted:     n.stats.pongsAccepted.Load(),
 		PongsRejected:     n.stats.pongsRejected.Load(),
+		ZoneRevocations:   len(n.Cache.AllZoneRevocations()),
+		RelayJoined:       relayJoined,
 	}
 }
 
@@ -72,20 +80,28 @@ func (n *Node) ServeMetrics(listenAddr string, stop <-chan struct{}) error {
 	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
 		s := n.Stats()
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		fmt.Fprintf(w, "ipvp_uptime_seconds %d\n", s.UptimeSeconds)
-		fmt.Fprintf(w, "ipvp_peers %d\n", s.Peers)
-		fmt.Fprintf(w, "ipvp_cache_active %d\n", s.CacheActive)
-		fmt.Fprintf(w, "ipvp_packets_in_total %d\n", s.PacketsIn)
-		fmt.Fprintf(w, "ipvp_packets_out_total %d\n", s.PacketsOut)
-		fmt.Fprintf(w, "ipvp_rate_limited_total %d\n", s.RateLimited)
-		fmt.Fprintf(w, "ipvp_challenges_sent_total %d\n", s.ChallengesSent)
-		fmt.Fprintf(w, "ipvp_invalid_frames_total %d\n", s.InvalidFrames)
-		fmt.Fprintf(w, "ipvp_invalid_records_total %d\n", s.InvalidRecords)
-		fmt.Fprintf(w, "ipvp_net_dropped_total %d\n", s.NetDropped)
-		fmt.Fprintf(w, "ipvp_records_stored_total %d\n", s.RecordsStored)
-		fmt.Fprintf(w, "ipvp_revocations_stored_total %d\n", s.RevocationsStored)
-		fmt.Fprintf(w, "ipvp_pongs_accepted_total %d\n", s.PongsAccepted)
-		fmt.Fprintf(w, "ipvp_pongs_rejected_total %d\n", s.PongsRejected)
+		for _, m := range []struct {
+			name, kind, help string
+			val              uint64
+		}{
+			{"ipvp_uptime_seconds", "gauge", "Seconds since the node started.", uint64(max(s.UptimeSeconds, 0))},
+			{"ipvp_peers", "gauge", "Verified peers in the routing table.", uint64(s.Peers)},
+			{"ipvp_cache_active", "gauge", "Active (non-expired, non-revoked) cached records.", uint64(s.CacheActive)},
+			{"ipvp_relay_joined", "gauge", "1 when the blind relay confirmed our registration.", s.RelayJoined},
+			{"ipvp_packets_in_total", "counter", "Valid control frames received.", s.PacketsIn},
+			{"ipvp_packets_out_total", "counter", "Control frames sent.", s.PacketsOut},
+			{"ipvp_rate_limited_total", "counter", "Datagrams dropped by the per-IP rate limiter.", s.RateLimited},
+			{"ipvp_challenges_sent_total", "counter", "Anti-amplification challenges sent.", s.ChallengesSent},
+			{"ipvp_invalid_frames_total", "counter", "Datagrams that failed frame decoding.", s.InvalidFrames},
+			{"ipvp_invalid_records_total", "counter", "Envelopes that failed verification or cache policy.", s.InvalidRecords},
+			{"ipvp_net_dropped_total", "counter", "Datagrams dropped by net_key authentication.", s.NetDropped},
+			{"ipvp_records_stored_total", "counter", "Service records stored.", s.RecordsStored},
+			{"ipvp_revocations_stored_total", "counter", "Record tombstones and zone revocations stored.", s.RevocationsStored},
+			{"ipvp_pongs_accepted_total", "counter", "PONGs matching an outstanding PING nonce.", s.PongsAccepted},
+			{"ipvp_pongs_rejected_total", "counter", "PONGs with an unknown or expired nonce.", s.PongsRejected},
+		} {
+			fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s %s\n%s %d\n", m.name, m.help, m.name, m.kind, m.name, m.val)
+		}
 	})
 	srv := &http.Server{
 		Addr:              listenAddr,

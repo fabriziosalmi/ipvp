@@ -86,6 +86,26 @@ func (rt *RoutingTable) Insert(addr *net.UDPAddr) bool {
 	return true
 }
 
+// Contains reports whether addr is already in the table.
+func (rt *RoutingTable) Contains(addr *net.UDPAddr) bool {
+	if addr == nil {
+		return false
+	}
+	idx := BucketIndex(rt.selfID, PeerID(addr))
+	if idx < 0 {
+		return false
+	}
+	key := addr.String()
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
+	for _, existing := range rt.buckets[idx] {
+		if existing.String() == key {
+			return true
+		}
+	}
+	return false
+}
+
 func (rt *RoutingTable) All() []*net.UDPAddr {
 	rt.mu.RLock()
 	defer rt.mu.RUnlock()

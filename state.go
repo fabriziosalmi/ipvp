@@ -12,19 +12,25 @@ import (
 var stateMagic = [4]byte{'I', 'P', 'V', 'S'}
 
 const (
-	stateVersion byte = 0x01
-	tagStateEnv  byte = 0x01
-	tagStatePeer byte = 0x02
+	stateVersion    byte = 0x01
+	tagStateEnv     byte = 0x01
+	tagStatePeer    byte = 0x02
+	tagStateZoneRev byte = 0x03
 )
 
-// SaveState writes verified active (and revoked tombstone) envelopes + peers atomically to path.
+// SaveState writes retained record envelopes, zone revocations and peers atomically to path.
 func (n *Node) SaveState(path string) error {
 	if path == "" {
 		return nil
 	}
-	envs := n.Cache.AllForPersistence(time.Now())
+	envs := n.Cache.AllForPersistence()
+	zrevs := n.Cache.AllZoneRevocations()
 	peers := n.Peers()
-	fields := make([]tlvField, 0, len(envs)+len(peers))
+	fields := make([]tlvField, 0, len(envs)+len(zrevs)+len(peers))
+	// Zone revocations first, so that on reload records under revoked zones are refused.
+	for _, raw := range zrevs {
+		fields = append(fields, tlvField{Tag: tagStateZoneRev, Val: raw})
+	}
 	for _, raw := range envs {
 		fields = append(fields, tlvField{Tag: tagStateEnv, Val: raw})
 	}
@@ -100,6 +106,8 @@ func (n *Node) LoadState(path string) (recordsLoaded int, peersLoaded int, err e
 	now := time.Now()
 	for _, f := range fields {
 		switch f.Tag {
+		case tagStateZoneRev:
+			_, _, _ = n.Cache.PutZoneRevocation(f.Val)
 		case tagStateEnv:
 			if _, updated, err := n.Cache.Put(f.Val, now); err == nil && updated {
 				recordsLoaded++

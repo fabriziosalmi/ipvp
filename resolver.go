@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strconv"
 	"time"
 )
 
@@ -26,6 +25,7 @@ type resolveState struct {
 	firstFoundAt time.Time
 	bestRec      ServiceRecord
 	bestRaw      []byte
+	zoneRevoked  map[[32]byte]ZoneRevocation // verified zone revocations seen in any response
 }
 
 func (rs *resolveState) flushQueue(uconn *net.UDPConn, req []byte) {
@@ -41,7 +41,37 @@ func (rs *resolveState) flushQueue(uconn *net.UDPConn, req []byte) {
 	}
 }
 
+// considerZoneRevocation records a verified parent-signed zone revocation from any peer.
+func (rs *resolveState) considerZoneRevocation(raw []byte) {
+	zr, err := VerifyAndDecodeZoneRevocation(raw)
+	if err != nil {
+		return
+	}
+	if rs.zoneRevoked == nil {
+		rs.zoneRevoked = make(map[[32]byte]ZoneRevocation)
+	}
+	rs.zoneRevoked[ZoneRevocationKey(zr.ParentPubKey, zr.ChildLabel)] = zr
+}
+
+// revokedBy returns the zone revocation that cuts rec's delegation chain, if any was seen.
+func (rs *resolveState) revokedBy(rec ServiceRecord) (ZoneRevocation, bool) {
+	for _, rawDel := range rec.Delegations {
+		del, err := VerifyAndDecodeDelegation(rawDel)
+		if err != nil {
+			continue // already verified when the record was accepted
+		}
+		if zr, ok := rs.zoneRevoked[ZoneRevocationKey(del.ParentPubKey, del.ChildLabel)]; ok {
+			return zr, true
+		}
+	}
+	return ZoneRevocation{}, false
+}
+
 func (rs *resolveState) considerEnvelope(raw []byte) {
+	if len(raw) > 0 && raw[0] == EnvZoneRevocation {
+		rs.considerZoneRevocation(raw)
+		return
+	}
 	rec, err := VerifyAndDecodeServiceRecord(raw)
 	if err != nil || rs.hashFn(rec.FullName) != rs.target {
 		return
@@ -224,11 +254,25 @@ func ResolveNameWithCipher(
 			break
 		}
 	}
+	return rs.result(name, mcAddr)
+}
+
+func (rs *resolveState) result(name, mcAddr string) (ServiceRecord, []byte, error) {
 	if rs.found {
 		if rs.bestRec.TTL == 0 {
 			return ServiceRecord{}, nil, fmt.Errorf("record %q has been revoked (seq=%d)", name, rs.bestRec.Seq)
 		}
+		if zr, ok := rs.revokedBy(rs.bestRec); ok {
+			return ServiceRecord{}, nil, fmt.Errorf("record %q is under zone %s.%s, revoked by its parent (seq=%d)",
+				name, zr.ChildLabel, ZoneID(zr.ParentPubKey), zr.Seq)
+		}
 		return rs.bestRec, rs.bestRaw, nil
 	}
-	return ServiceRecord{}, nil, fmt.Errorf("record not found for %q (mcast=%q)", name, strconv.Quote(mcAddr))
+	if len(rs.zoneRevoked) > 0 {
+		return ServiceRecord{}, nil, fmt.Errorf("record %q withheld by peers: its zone was revoked by its parent", name)
+	}
+	if mcAddr == "" {
+		return ServiceRecord{}, nil, fmt.Errorf("record not found for %q", name)
+	}
+	return ServiceRecord{}, nil, fmt.Errorf("record not found for %q (mcast=%s)", name, mcAddr)
 }

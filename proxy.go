@@ -23,6 +23,28 @@ var hopByHopHeaders = []string{
 	"Upgrade",
 }
 
+// proxyTunnelIdle closes a CONNECT tunnel after this long without traffic in a direction.
+// It is an idle timeout, not a lifetime cap: active tunnels (WebSocket, downloads) stay open.
+var proxyTunnelIdle = 60 * time.Second
+
+// copyIdle copies src to dst, extending srcConn's read deadline on every chunk.
+func copyIdle(dst net.Conn, src io.Reader, srcConn net.Conn, idle time.Duration) {
+	buf := make([]byte, 32*1024)
+	for {
+		_ = srcConn.SetReadDeadline(time.Now().Add(idle))
+		nr, err := src.Read(buf)
+		if nr > 0 {
+			_ = dst.SetWriteDeadline(time.Now().Add(idle))
+			if _, werr := dst.Write(buf[:nr]); werr != nil {
+				return
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
 func stripHopByHop(h http.Header) {
 	for _, k := range hopByHopHeaders {
 		h.Del(k)
@@ -78,18 +100,17 @@ func NewPinnedProxyHandler(resolver func(name string) (ServiceRecord, error), ti
 				return
 			}
 			_, _ = io.WriteString(clientConn, "HTTP/1.1 200 Connection Established\r\nX-IPVP-Pinned: tls1.3-ed25519\r\n\r\n")
-			_ = conn.SetDeadline(time.Now().Add(60 * time.Second))
-			_ = clientConn.SetDeadline(time.Now().Add(60 * time.Second))
+			_ = clientConn.SetDeadline(time.Time{})
 			go func() {
 				defer conn.Close()
 				defer clientConn.Close()
 				// Read from clientBuf so any bytes pipelined after CONNECT headers are preserved.
-				_, _ = io.Copy(conn, clientBuf)
+				copyIdle(conn, clientBuf.Reader, clientConn, proxyTunnelIdle)
 			}()
 			go func() {
 				defer conn.Close()
 				defer clientConn.Close()
-				_, _ = io.Copy(clientConn, conn)
+				copyIdle(clientConn, conn, conn, proxyTunnelIdle)
 			}()
 			return
 		}

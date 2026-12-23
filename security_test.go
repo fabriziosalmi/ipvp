@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/tls"
+	"encoding/binary"
 	"net"
 	"net/netip"
 	"os"
@@ -167,11 +168,15 @@ func TestCoreCoverageEdges(t *testing.T) {
 	}
 	_, _, _ = cache.Put(makeRec("old", 1, 10, now.Add(-60*time.Second).Unix()), now.Add(-60*time.Second))
 	_, _, _ = cache.Put(makeRec("live", 1, 300, now.Unix()), now)
-	if removed := cache.Prune(now); removed != 1 {
-		t.Fatalf("expected 1 pruned expired record, got %d", removed)
+	// The expired record stays as a seq high-water mark until its retention window closes.
+	if removed := cache.Prune(now); removed != 0 {
+		t.Fatalf("expired record pruned inside its retention window: removed=%d", removed)
 	}
 	if len(cache.AllActive(now)) != 1 {
 		t.Fatalf("expected 1 active record after prune")
+	}
+	if removed := cache.Prune(now.Add(expiredRetention + time.Minute)); removed != 1 {
+		t.Fatalf("expected 1 pruned record after retention, got %d", removed)
 	}
 
 	var idA, idB [32]byte
@@ -305,7 +310,21 @@ func TestStrictParserAndDNSBreakTests(t *testing.T) {
 			Seq:          1,
 			TTL:          300,
 		}
-		env, err := d.Sign(priv)
+		if _, err := d.Sign(priv); err == nil {
+			t.Fatalf("Sign accepted invalid delegation label %q", badLbl)
+		}
+		// Hand-craft the envelope a non-conforming signer would emit: the verifier must still refuse it.
+		var seqB, iatB [8]byte
+		var ttlB [4]byte
+		binary.BigEndian.PutUint64(seqB[:], 1)
+		binary.BigEndian.PutUint32(ttlB[:], 300)
+		binary.BigEndian.PutUint64(iatB[:], uint64(time.Now().Unix()))
+		body, _ := encodeTLVs([]tlvField{
+			{Tag: TagDelParentPubKey, Val: pub}, {Tag: TagDelChildLabel, Val: []byte(badLbl)},
+			{Tag: TagDelChildPubKey, Val: childPub}, {Tag: TagDelSeq, Val: seqB[:]},
+			{Tag: TagDelTTL, Val: ttlB[:]}, {Tag: TagDelIssuedAt, Val: iatB[:]},
+		})
+		env, err := SignEnvelope(EnvDelegation, body, priv)
 		if err != nil {
 			t.Fatal(err)
 		}

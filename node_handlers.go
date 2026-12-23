@@ -36,17 +36,30 @@ func (n *Node) Serve(stop <-chan struct{}) {
 			if errors.As(err, &ne) && ne.Timeout() {
 				continue
 			}
+			select {
+			case <-stop:
+			default:
+				log.Printf("[ipvp-node %s] control loop exiting on read error: %v", n.Addr(), err)
+			}
 			return
 		}
-		if nr > MaxDatagram {
-			n.stats.invalidFrames.Add(1)
-			continue
-		}
-		if raddr != nil && !n.limiter.Allow(raddr.IP.String(), time.Now()) {
+		pkt := buf[:nr]
+		fromRelay := n.isRelay(raddr)
+		if fromRelay {
+			// The relay aggregates many members behind one address and enforces its own
+			// per-IP limit; its payloads are still sealed with net_key and verified below.
+			if pkt = n.handleRelayPacket(pkt); pkt == nil {
+				continue
+			}
+		} else if raddr != nil && !n.limiter.Allow(raddr.IP.String(), time.Now()) {
 			n.stats.rateLimited.Add(1)
 			continue
 		}
-		rawPkt, err := n.openIfNeeded(buf[:nr])
+		if len(pkt) > MaxDatagram {
+			n.stats.invalidFrames.Add(1)
+			continue
+		}
+		rawPkt, err := n.openIfNeeded(pkt)
 		if err != nil {
 			n.stats.netDropped.Add(1)
 			continue
@@ -87,16 +100,23 @@ func (n *Node) handlePing(f Frame, raddr *net.UDPAddr) {
 	// via a valid PONG nonce or a cryptographically verified ANNOUNCE/STORE.
 	if pong, err := MakePongFrame(n.CtrlPort(), nonce); err == nil {
 		if wire, err := n.sealIfNeeded(pong); err == nil {
-			_, _ = n.Conn.WriteToUDP(wire, raddr)
+			_ = n.writeWire(wire, raddr)
 		}
+	}
+	if n.isRelay(raddr) {
+		// A member just joined the relay group: bring it up to date.
+		n.pushCacheViaRelay(time.Now(), false)
 	}
 }
 
 func (n *Node) handlePong(f Frame, raddr *net.UDPAddr, now time.Time) {
 	if len(f.Payload) >= 10 && n.consumePingNonce(f.Payload[:8], now) {
 		n.stats.pongsAccepted.Add(1)
+		if n.isRelay(raddr) {
+			return // relayed members are reached through the relay, not by address
+		}
 		if pp := int(binary.BigEndian.Uint16(f.Payload[8:10])); pp > 0 {
-			n.AddPeer(&net.UDPAddr{IP: raddr.IP, Port: pp})
+			n.AddPeer(&net.UDPAddr{IP: raddr.IP, Port: pp, Zone: raddr.Zone})
 		}
 		return
 	}
@@ -114,15 +134,10 @@ func (n *Node) handleStore(f Frame, raddr *net.UDPAddr, now time.Time) {
 			return
 		}
 		n.stats.revocationsStored.Add(1)
-		n.AddPeer(raddr)
 		log.Printf("[ipvp-node %s] stored zone revocation %s.%s seq=%d from %s",
 			n.Addr(), zr.ChildLabel, ZoneID(zr.ParentPubKey), zr.Seq, raddr)
-		gossip := Frame{Type: MsgStore, Payload: f.Payload}
-		for _, p := range n.Peers() {
-			if p.String() != raddr.String() {
-				_ = n.SendFrame(p, gossip)
-			}
-		}
+		n.probePeer(raddr)
+		n.gossip(f.Payload, raddr)
 		return
 	}
 	rec, updated, err := n.Cache.Put(f.Payload, now)
@@ -135,17 +150,38 @@ func (n *Node) handleStore(f Frame, raddr *net.UDPAddr, now time.Time) {
 	}
 	if rec.TTL == 0 {
 		n.stats.revocationsStored.Add(1)
+	} else if rec.IsExpired(now) {
+		// Kept only as a seq high-water mark: not worth spreading.
+		return
 	} else {
 		n.stats.recordsStored.Add(1)
 	}
-	n.AddPeer(raddr)
 	log.Printf("[ipvp-node %s] stored %s seq=%d ttl=%d endpoints=%d from %s",
 		n.Addr(), rec.FullName, rec.Seq, rec.TTL, len(rec.Endpoints), raddr)
-	gossip := Frame{Type: MsgStore, Payload: f.Payload}
+	n.probePeer(raddr)
+	n.gossip(f.Payload, raddr)
+}
+
+// probePeer starts the PING/PONG reachability proof for an unknown sender. A valid signed
+// envelope says nothing about the UDP source address, which is trivially spoofed, so the
+// sender enters the routing table only once it answers with the PING nonce.
+func (n *Node) probePeer(raddr *net.UDPAddr) {
+	if raddr == nil || n.isRelay(raddr) || n.rt.Contains(raddr) {
+		return
+	}
+	_ = n.SendPing(raddr)
+}
+
+// gossip re-broadcasts a newly stored envelope to every peer except the one it came from.
+func (n *Node) gossip(payload []byte, from *net.UDPAddr) {
+	f := Frame{Type: MsgStore, Payload: payload}
 	for _, p := range n.Peers() {
-		if p.String() != raddr.String() {
-			_ = n.SendFrame(p, gossip)
+		if from == nil || p.String() != from.String() {
+			_ = n.SendFrame(p, f)
 		}
+	}
+	if from == nil || !n.isRelay(from) {
+		n.sendViaRelay(f)
 	}
 }
 
@@ -159,8 +195,10 @@ func (n *Node) handleFindRecord(f Frame, raddr *net.UDPAddr, now time.Time) {
 	var h [32]byte
 	copy(h[:], f.Payload[:32])
 	var fields []tlvField
-	if _, raw, ok := n.Cache.GetOrRevokedByHash(h, now); ok {
-		fields = append(fields, tlvField{Tag: TagRespEnvelope, Val: raw})
+	if envs, ok := n.Cache.LookupForPeer(h, now); ok {
+		for _, raw := range envs {
+			fields = append(fields, tlvField{Tag: TagRespEnvelope, Val: raw})
+		}
 	} else {
 		fields = n.peerReferrals(h, raddr, 5)
 	}
@@ -214,8 +252,7 @@ func (n *Node) Close() error {
 	return n.Conn.Close()
 }
 
-// ResolveName queries seed peers and/or LAN multicast until a valid signed record is found.
-
+// MakePongFrame builds a PONG echoing the PING nonce and advertising our control port.
 func MakePongFrame(ctrlPort uint16, nonce []byte) ([]byte, error) {
 	var payload [10]byte
 	if len(nonce) >= 8 {
