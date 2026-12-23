@@ -314,7 +314,7 @@ Done in this cycle:
 
 - **Relay client**: `node --relay` / `up --relay` join a blind relay group; verified end to end on loopback and in `TestRelayConnectsIsolatedNodes`.
 - **Relay hardening for public hosting**: cookie-verified membership, per-group and global caps, member-only forwarding, amplification factor 1.
-- **Homebrew tap**: [`fabriziosalmi/homebrew-ipvp`](https://github.com/fabriziosalmi/homebrew-ipvp) installs v0.7.0 (`brew install`, `brew test` and `brew audit --strict --online` pass). The tap is the only copy of the formula.
+- **Homebrew tap**: [`fabriziosalmi/homebrew-ipvp`](https://github.com/fabriziosalmi/homebrew-ipvp) installs v0.7.1 (`brew install`, `brew test` and `brew audit --strict --online` pass; the v0.7.1 formula was bumped by hand with `scripts/bump_formula.py`). The tap is the only copy of the formula.
 - **Release reports**: `release.yml` measures coverage, regenerates `coverage.svg` and builds `IPVP-vX.Y.Z-Technical-Report.pdf`; it stops instead of printing a default number when the measurement is missing, and refuses a tag that differs from `main.Version`. First exercised by v0.7.0 (5 assets plus `SHA256SUMS`, all checksums verified).
 
 Open:
