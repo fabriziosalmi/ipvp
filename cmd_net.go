@@ -121,7 +121,7 @@ func cmdServeDemo(args []string) {
 	service := fs.String("service", "api", "service label")
 	listen := fs.String("listen", "", "TLS 1.3 or QUIC listen addr (defaults to preferred port for --service)")
 	protoStr := fs.String("proto", "", "transport protocol (tls-tcp|quic; defaults to preferred proto for --service)")
-	ctrl := fs.String("ctrl", "127.0.0.1:0", "UDP control-plane addr")
+	ctrl := fs.String("ctrl", "127.0.0.1:0", "UDP control-plane addr (:0 with --mcast)")
 	peers := fs.String("peers", "", "comma-separated resolver peer addrs")
 	mcast := fs.Bool("mcast", false, "enable LAN multicast zero-config discovery")
 	mcastAddr := fs.String("mcast-addr", DefaultMulticastAddr, "IPv4 multicast group:port")
@@ -174,8 +174,10 @@ func cmdServeDemo(args []string) {
 		log.Fatalf("serve-demo supports --proto tls-tcp or quic, got %q", *protoStr)
 	}
 
+	ctrlSet := false
+	fs.Visit(func(f *flag.Flag) { ctrlSet = ctrlSet || f.Name == "ctrl" })
 	var stop = make(chan struct{})
-	node, err := NewNode(*ctrl, splitCSV(*peers))
+	node, err := NewNode(demoCtrlAddr(*ctrl, ctrlSet, *mcast), splitCSV(*peers))
 	if err != nil {
 		log.Fatal(err)
 	}
