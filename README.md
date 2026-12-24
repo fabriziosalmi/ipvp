@@ -306,6 +306,25 @@ revoke on A, resolve on B -> record "api.<zone_id>" has been revoked
 node B status        -> peers: 0, relay: joined, stored: records=1 revocations=1
 ```
 
+The v0.7.2 release binaries were verified on 2026-12-24 between two Alpine Linux containers (separate network namespaces on one isolated bridge of a Proxmox VE host, no egress) and a darwin/arm64 laptop that reached the relay over a Tailscale path. Every expectation was written before the run. All held except one about the lab network: the Tailscale subnet router keeps the client's source address, which changed a firewall rule, not IPVP.
+
+```text
+# RFC 5737 documentation addresses
+node --mcast on both containers:
+  A: admitted peer 192.0.2.11:7357 (PONG verified)   under 1s after B started
+  B: admitted peer 192.0.2.10:7357 (PONG verified)   4s later
+unicast PING from B to A:7356 (20 bytes, advertised port 7358, then 9999):
+  -> 1 probe PING of 20 bytes to the advertised port, nothing to the sender, peers unchanged
+serve-demo --mcast on A, resolve and dial --mcast on B:
+  -> [connected & pinned] ipvp://api.<zone_id> via v4 192.0.2.10:8443 (TLS 1.3 Ed25519 verified)
+
+relay on A, node --relay on B, node --relay on the laptop over Tailscale, serve-demo --peers B:
+  laptop: joined relay; resolve -> endpoint v4 192.0.2.11:8443
+  capture of the relay port, 46 datagrams: 0 copies of the zone id, of "api.", of the frame
+  magic or of the zone public key; the 16-byte relay group header found in 46 of 46 (control);
+  largest datagram 305 bytes
+```
+
 ## Quality Gates, Coverage & Module Layout
 
 ```bash
@@ -355,16 +374,17 @@ Done in this cycle:
 - **Relay hardening for public hosting**: cookie-verified membership, per-group and global caps, member-only forwarding, amplification factor 1.
 - **Homebrew tap**: [`fabriziosalmi/homebrew-ipvp`](https://github.com/fabriziosalmi/homebrew-ipvp) installs v0.7.2 (`brew install`, `brew test` and `brew audit --strict --online` pass; the v0.7.1 and v0.7.2 formulas were bumped by hand with `scripts/bump_formula.py`, because `HOMEBREW_TAP_TOKEN` is not set yet). The tap is the only copy of the formula.
 - **Threat model and fuzzing**: the [Threat Model](#threat-model) section, 11 fuzz targets on every network decoder, and four fixes found while writing them: a PING on the multicast port no longer admits its sender or pushes the cache, resolver referrals are literal addresses and bounded, a PING shorter than its PONG is dropped, and `FIND_NODE` asks for the `--strict-token` token.
+- **Lab run of v0.7.2**: the multicast discovery handshake, the probe that answers a unicast PING, `serve-demo --mcast` and the relay over a Tailscale path, verified between two containers and a laptop (see [Live Cross-Host Verification](#live-cross-host-verification)).
 - **Release reports**: `release.yml` measures coverage, regenerates `coverage.svg` and builds `IPVP-vX.Y.Z-Technical-Report.pdf`; it stops instead of printing a default number when the measurement is missing, and refuses a tag that differs from `main.Version`. First exercised by v0.7.0 (5 assets plus `SHA256SUMS`, all checksums verified).
 
 Open:
 
-1. **WAN relay live verification**: run `ipvp relay` on a public host and two nodes behind different NATs. Needs a host.
+1. **WAN relay behind real NAT**: the relay was verified over a Tailscale path on 2026-12-24, where both ends already reach each other. A relay on a public address, with two nodes behind different NATs and exposed to unsolicited traffic, has not been run yet.
 2. **Formula bump automation, first run**: the `bump-homebrew` job in `release.yml` rewrites the tap formula from the published `SHA256SUMS` (`scripts/bump_formula.py`), pushes it, then installs from the tap and checks `ipvp version`. It needs the `HOMEBREW_TAP_TOKEN` secret and has not run on a tag yet.
 3. **Open-network cache pressure**: without `--net-key` anyone can sign records for their own zones, so the 4096-entry cache and the 1024-entry zone revocation table can be filled; new entries are then refused. Private networks (`--net-key`) are not exposed to this.
 4. **Datagram size**: measured with a 4-hop delegation chain and `--net-key`: 8 IPv6 endpoints give a 1190-byte sealed STORE, 16 give 1398, above the 1200-byte cap, so the record is not sent. A root-zone record with 16 IPv6 endpoints and a rotation key measures 725 bytes.
 5. **Relay lookups**: the relay replicates records by gossip; `FIND_RECORD` is not carried across it, and IPv6 multicast is used for discovery but not for lookups.
-6. **Cross-host re-verification of v0.7.x**: the darwin/linux LAN run above was done on v0.6.0; the relay, multicast announce and zone revocation changes of v0.7.0 and the `serve-demo --mcast` control address of v0.7.1 have been verified on one host only. The multicast discovery handshake changed after v0.7.1 (a group PING now gets a probe PING, admission waits for the PONG): `TestMulticastDiscoveryIsMutualAfterPong` passes on one host, a LAN run between two hosts has not been done.
+6. **Cross-host re-verification of v0.7.x, the rest**: the multicast discovery handshake, `serve-demo --mcast` and the relay were verified on v0.7.2 on 2026-12-24 (two containers on one bridge, and a laptop over Tailscale). Not re-run across hosts since v0.6.0: IPv6 multicast, QUIC auto-dial, `announce-host --mcast` and zone revocation.
 7. **Replay cache for sealed datagrams**: replay inside the 60s window is answered (see [Threat Model](#threat-model)). A cache of recent nonces for 60s would refuse it; not built yet.
 8. **`--strict-token` by default**: off today, so `FIND_RECORD` answers any source address. Turning it on costs one extra round trip for every new resolver address.
 
