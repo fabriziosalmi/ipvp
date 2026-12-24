@@ -93,15 +93,15 @@ func (n *Node) ServeRelay(stop <-chan struct{}) {
 
 // writeWire sends an already sealed datagram, wrapping it as a relay FORWARD when addr is the relay.
 func (n *Node) writeWire(wire []byte, addr *net.UDPAddr) error {
-	if !n.isRelay(addr) {
-		_, err := n.Conn.WriteToUDP(wire, addr)
-		return err
+	dst := addr
+	if n.isRelay(addr) {
+		pkt := make([]byte, 0, relayHeaderSize+len(wire))
+		pkt = append(pkt, RelayOpForward)
+		pkt = append(pkt, n.relay.group[:]...)
+		wire, dst = append(pkt, wire...), n.relay.addr
 	}
-	pkt := make([]byte, 0, relayHeaderSize+len(wire))
-	pkt = append(pkt, RelayOpForward)
-	pkt = append(pkt, n.relay.group[:]...)
-	pkt = append(pkt, wire...)
-	_, err := n.Conn.WriteToUDP(pkt, n.relay.addr)
+	sent, err := n.Conn.WriteToUDP(wire, dst)
+	n.stats.bytesOut.Add(uint64(max(sent, 0)))
 	return err
 }
 

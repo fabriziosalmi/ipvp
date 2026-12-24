@@ -12,6 +12,7 @@ import (
 type nodeCounters struct {
 	packetsIn         atomic.Uint64
 	packetsOut        atomic.Uint64
+	bytesOut          atomic.Uint64
 	rateLimited       atomic.Uint64
 	challengesSent    atomic.Uint64
 	invalidFrames     atomic.Uint64
@@ -31,6 +32,7 @@ type NodeStats struct {
 	CacheActive       int    `json:"cache_active"`
 	PacketsIn         uint64 `json:"packets_in"`
 	PacketsOut        uint64 `json:"packets_out"`
+	BytesOut          uint64 `json:"bytes_out"`
 	RateLimited       uint64 `json:"rate_limited"`
 	ChallengesSent    uint64 `json:"challenges_sent"`
 	InvalidFrames     uint64 `json:"invalid_frames"`
@@ -56,6 +58,7 @@ func (n *Node) Stats() NodeStats {
 		CacheActive:       len(n.Cache.AllActive(now)),
 		PacketsIn:         n.stats.packetsIn.Load(),
 		PacketsOut:        n.stats.packetsOut.Load(),
+		BytesOut:          n.stats.bytesOut.Load(),
 		RateLimited:       n.stats.rateLimited.Load(),
 		ChallengesSent:    n.stats.challengesSent.Load(),
 		InvalidFrames:     n.stats.invalidFrames.Load(),
@@ -90,6 +93,7 @@ func (n *Node) ServeMetrics(listenAddr string, stop <-chan struct{}) error {
 			{"ipvp_relay_joined", "gauge", "1 when the blind relay confirmed our registration.", s.RelayJoined},
 			{"ipvp_packets_in_total", "counter", "Valid control frames received.", s.PacketsIn},
 			{"ipvp_packets_out_total", "counter", "Control frames sent.", s.PacketsOut},
+			{"ipvp_bytes_out_total", "counter", "UDP bytes the control socket sent, relay headers included.", s.BytesOut},
 			{"ipvp_rate_limited_total", "counter", "Datagrams dropped by the per-IP rate limiter.", s.RateLimited},
 			{"ipvp_challenges_sent_total", "counter", "Anti-amplification challenges sent.", s.ChallengesSent},
 			{"ipvp_invalid_frames_total", "counter", "Datagrams that failed frame decoding.", s.InvalidFrames},

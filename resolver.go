@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"time"
 )
 
@@ -102,15 +103,43 @@ func (rs *resolveState) considerEnvelope(raw []byte) {
 	}
 }
 
+// Referrals come from whoever answered, so they are bounded: honest nodes send at most 5
+// per RECORD_RESP, and one resolution contacts at most maxResolvePeers addresses.
+const (
+	maxReferralsPerResp = 8
+	maxResolvePeers     = 64
+)
+
+// parseReferral accepts only a literal unicast ip:port. A hostname would make the resolver
+// run a DNS lookup chosen by a remote peer, so it is refused, like multicast and port 0.
+func parseReferral(b []byte) (*net.UDPAddr, bool) {
+	ap, err := netip.ParseAddrPort(string(b))
+	if err != nil || ap.Port() == 0 {
+		return nil, false
+	}
+	a := ap.Addr().Unmap()
+	if a.IsUnspecified() || a.IsMulticast() {
+		return nil, false
+	}
+	return net.UDPAddrFromAddrPort(netip.AddrPortFrom(a, ap.Port())), true
+}
+
 func (rs *resolveState) processFields(fields []tlvField) {
+	referrals := 0
 	for _, fld := range fields {
 		switch fld.Tag {
 		case TagRespEnvelope:
 			rs.considerEnvelope(fld.Val)
 		case TagRespPeerAddr:
-			if paddr, err := net.ResolveUDPAddr("udp", string(fld.Val)); err == nil && !rs.visited[paddr.String()] {
-				rs.queue = append(rs.queue, paddr)
+			if referrals >= maxReferralsPerResp {
+				continue
 			}
+			referrals++
+			paddr, ok := parseReferral(fld.Val)
+			if !ok || rs.visited[paddr.String()] || len(rs.visited)+len(rs.queue) >= maxResolvePeers {
+				continue
+			}
+			rs.queue = append(rs.queue, paddr)
 		}
 	}
 }

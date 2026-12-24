@@ -344,16 +344,11 @@ func (n *Node) serveMulticastLoop(mc *net.UDPConn, gaddr *net.UDPAddr, stop <-ch
 				if peerPort == int(n.CtrlPort()) && isLocalIP(raddr.IP) {
 					continue
 				}
-				isNew := n.addPeerTracked(peerAddr)
-				if pong, err := MakePongFrame(n.CtrlPort(), f.Payload[:8]); err == nil {
-					if wire, err := n.sealIfNeeded(pong); err == nil {
-						_ = n.writeWire(wire, peerAddr)
-					}
-				}
-				if isNew {
-					log.Printf("[ipvp-node %s] discovered LAN peer %s via multicast", n.Addr(), peerAddr)
-					n.pushCacheTo(peerAddr)
-				}
+				// The group socket also accepts unicast, and the source IP and the advertised
+				// port are the sender's choice: a PING here proves nothing. Answer with one
+				// probe PING, the same size as the PING received, and admit the peer (and push
+				// the cache) only when it echoes the nonce from that address (handlePong).
+				n.probePeer(peerAddr)
 			}
 			continue
 		}

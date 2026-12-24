@@ -43,36 +43,40 @@ func (n *Node) Serve(stop <-chan struct{}) {
 			}
 			return
 		}
-		pkt := buf[:nr]
-		fromRelay := n.isRelay(raddr)
-		if fromRelay {
-			// The relay aggregates many members behind one address and enforces its own
-			// per-IP limit; its payloads are still sealed with net_key and verified below.
-			if pkt = n.handleRelayPacket(pkt); pkt == nil {
-				continue
-			}
-		} else if raddr != nil && !n.limiter.Allow(raddr.IP.String(), time.Now()) {
-			n.stats.rateLimited.Add(1)
-			continue
-		}
-		if len(pkt) > MaxDatagram {
-			n.stats.invalidFrames.Add(1)
-			continue
-		}
-		rawPkt, err := n.openIfNeeded(pkt)
-		if err != nil {
-			n.stats.netDropped.Add(1)
-			continue
-		}
-		f, err := DecodeFrame(rawPkt)
-		if err != nil {
-			n.stats.invalidFrames.Add(1)
-			continue
-		}
-		n.stats.packetsIn.Add(1)
-		// Do NOT add sender to peer table until frame passes type-specific validation in handleFrame.
-		n.handleFrame(f, raddr)
+		n.handleDatagram(buf[:nr], raddr)
 	}
+}
+
+// handleDatagram runs one received control datagram through relay unwrapping, the per-IP
+// limit, the size cap, net_key opening and frame decoding, then dispatches it.
+func (n *Node) handleDatagram(pkt []byte, raddr *net.UDPAddr) {
+	if n.isRelay(raddr) {
+		// The relay aggregates many members behind one address and enforces its own
+		// per-IP limit; its payloads are still sealed with net_key and verified below.
+		if pkt = n.handleRelayPacket(pkt); pkt == nil {
+			return
+		}
+	} else if raddr != nil && !n.limiter.Allow(raddr.IP.String(), time.Now()) {
+		n.stats.rateLimited.Add(1)
+		return
+	}
+	if len(pkt) > MaxDatagram {
+		n.stats.invalidFrames.Add(1)
+		return
+	}
+	rawPkt, err := n.openIfNeeded(pkt)
+	if err != nil {
+		n.stats.netDropped.Add(1)
+		return
+	}
+	f, err := DecodeFrame(rawPkt)
+	if err != nil {
+		n.stats.invalidFrames.Add(1)
+		return
+	}
+	n.stats.packetsIn.Add(1)
+	// Do NOT add sender to peer table until frame passes type-specific validation in handleFrame.
+	n.handleFrame(f, raddr)
 }
 
 func (n *Node) handleFrame(f Frame, raddr *net.UDPAddr) {
@@ -92,13 +96,14 @@ func (n *Node) handleFrame(f Frame, raddr *net.UDPAddr) {
 }
 
 func (n *Node) handlePing(f Frame, raddr *net.UDPAddr) {
-	var nonce []byte
-	if len(f.Payload) >= 8 {
-		nonce = f.Payload[:8]
+	// A PING carries an 8-byte nonce and a 2-byte port, as large as the PONG it asks for;
+	// a shorter one would get a reply larger than itself, so it is dropped.
+	if len(f.Payload) < 10 {
+		return
 	}
 	// Reply with PONG without admitting the sender until it proves reachability
 	// via a valid PONG nonce or a cryptographically verified ANNOUNCE/STORE.
-	if pong, err := MakePongFrame(n.CtrlPort(), nonce); err == nil {
+	if pong, err := MakePongFrame(n.CtrlPort(), f.Payload[:8]); err == nil {
 		if wire, err := n.sealIfNeeded(pong); err == nil {
 			_ = n.writeWire(wire, raddr)
 		}
@@ -116,7 +121,13 @@ func (n *Node) handlePong(f Frame, raddr *net.UDPAddr, now time.Time) {
 			return // relayed members are reached through the relay, not by address
 		}
 		if pp := int(binary.BigEndian.Uint16(f.Payload[8:10])); pp > 0 {
-			n.AddPeer(&net.UDPAddr{IP: raddr.IP, Port: pp, Zone: raddr.Zone})
+			peer := &net.UDPAddr{IP: raddr.IP, Port: pp, Zone: raddr.Zone}
+			if n.addPeerTracked(peer) {
+				// The peer echoed a nonce we sent it, so it is reachable and asked for nothing:
+				// this is the only point where a new peer receives our cache.
+				log.Printf("[ipvp-node %s] admitted peer %s (PONG verified)", n.Addr(), peer)
+				n.pushCacheTo(peer)
+			}
 		}
 		return
 	}
@@ -222,11 +233,16 @@ func (n *Node) checkChallengeToken(payload []byte, raddr *net.UDPAddr, now time.
 }
 
 func (n *Node) handleFindNode(f Frame, raddr *net.UDPAddr) {
-	if len(f.Payload) != 32 {
+	if len(f.Payload) != 32 && len(f.Payload) != 32+tokenSize {
+		return
+	}
+	// Up to 8 referrals answer a 42-byte query: under --strict-token the caller proves its
+	// address first, as for FIND_RECORD.
+	if n.RequireToken && !n.checkChallengeToken(f.Payload, raddr, time.Now()) {
 		return
 	}
 	var target [32]byte
-	copy(target[:], f.Payload)
+	copy(target[:], f.Payload[:32])
 	if payload, err := encodeTLVs(n.peerReferrals(target, raddr, 8)); err == nil {
 		_ = n.SendFrame(raddr, Frame{Type: MsgNodeResp, Payload: payload})
 	}
