@@ -2,8 +2,11 @@ package main
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -207,6 +210,26 @@ func TestDoctorWarnsWhenStrictTokenIsOff(t *testing.T) {
 		}
 		if !strings.Contains(string(out), tc.want) {
 			t.Fatalf("config line %q: doctor output lacks %q:\n%s", tc.line, tc.want, out)
+		}
+	}
+}
+
+// `ipvp status` prints the replay counters that /status reports.
+func TestStatusShowsReplayCounters(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(NodeStats{ReplaysDropped: 7, ReplayCacheFull: 5})
+	}))
+	defer srv.Close()
+	r, w, _ := os.Pipe()
+	orig := os.Stdout
+	os.Stdout = w
+	cmdStatus([]string{"--addr", srv.Listener.Addr().String()})
+	os.Stdout = orig
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	for _, want := range []string{"replays_dropped=7", "replay_cache_full=5"} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("status output lacks %q:\n%s", want, out)
 		}
 	}
 }

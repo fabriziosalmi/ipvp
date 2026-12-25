@@ -236,6 +236,8 @@ func cmdStatus(args []string) {
 	fmt.Printf("  %s records=%d revocations=%d\n", cBold("stored:    "), s.RecordsStored, s.RevocationsStored)
 	fmt.Printf("  %s rate_limited=%d net_dropped=%d challenges=%d\n",
 		cBold("security:  "), s.RateLimited, s.NetDropped, s.ChallengesSent)
+	fmt.Printf("  %s replays_dropped=%d replay_cache_full=%d\n",
+		cBold("replay:    "), s.ReplaysDropped, s.ReplayCacheFull)
 	fmt.Printf("  %s invalid_frames=%d invalid_records=%d pongs_ok=%d pongs_rej=%d\n",
 		cBold("validation:"), s.InvalidFrames, s.InvalidRecords, s.PongsAccepted, s.PongsRejected)
 }
