@@ -166,9 +166,9 @@ func TestReferralsAreLiteralAndBounded(t *testing.T) {
 	}
 }
 
-// Documented limit: net_key sealing has no replay cache. The same sealed datagram opens
-// again inside the +-60s window and is refused outside it. STORE replays are harmless
-// (equal seq is a no-op); PING and FIND_RECORD replays are answered to the source address.
+// NetCipher.Open is stateless: the same sealed datagram opens again inside the +-60s
+// window and is refused outside it. Refusing a second opening inside the window is the
+// node's job (replay.go, TestNodeAnswersASealedDatagramOnce).
 func TestSealedDatagramReplayWindow(t *testing.T) {
 	key, _ := GenerateNetKey()
 	nc, _ := NewNetCipher(key)

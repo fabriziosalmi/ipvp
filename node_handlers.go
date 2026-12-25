@@ -66,7 +66,6 @@ func (n *Node) handleDatagram(pkt []byte, raddr *net.UDPAddr) {
 	}
 	rawPkt, err := n.openIfNeeded(pkt)
 	if err != nil {
-		n.stats.netDropped.Add(1)
 		return
 	}
 	f, err := DecodeFrame(rawPkt)

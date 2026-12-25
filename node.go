@@ -18,23 +18,29 @@ const (
 	DefaultMulticastAddr  = "239.255.73.57:7356"
 	DefaultMulticastAddr6 = "[ff02::7357]:7356"
 	tokenSize             = 16
+	// defaultStrictToken is the --strict-token default of every node: NewNode, the `node`
+	// flag and the `up` config (strict_token) all start from it.
+	defaultStrictToken = true
 )
 
 // Node is a decentralized IPVP control-plane peer speaking binary TLV over UDP.
 type Node struct {
-	ID           [32]byte
-	Conn         *net.UDPConn
-	McastConn    *net.UDPConn
-	McastAddr    *net.UDPAddr
-	Mcast6Conn   *net.UDPConn
-	Mcast6Addr   *net.UDPAddr
-	Cache        *RecordCache
-	NetCipher    *NetCipher // Optional offline-shared AES-256-GCM admission key (fail-closed silent drop).
-	RequireToken bool       // When true, unverified callers must echo a stateless MsgChallenge token on FIND_RECORD.
+	ID         [32]byte
+	Conn       *net.UDPConn
+	McastConn  *net.UDPConn
+	McastAddr  *net.UDPAddr
+	Mcast6Conn *net.UDPConn
+	Mcast6Addr *net.UDPAddr
+	Cache      *RecordCache
+	NetCipher  *NetCipher // Optional offline-shared AES-256-GCM admission key (fail-closed silent drop).
+	// RequireToken (true unless the caller turns it off) makes an unproven address echo a
+	// stateless MsgChallenge token before FIND_RECORD or FIND_NODE is answered.
+	RequireToken bool
 	tokenSecret  [32]byte
 	limiter      *ipRateLimiter
 	stats        nodeCounters
-	relay        *relayLink // Optional blind relay membership (EnableRelay).
+	relay        *relayLink   // Optional blind relay membership (EnableRelay).
+	replay       *replayCache // Nonces of opened sealed datagrams (used with NetCipher).
 
 	mu           sync.RWMutex
 	rt           *RoutingTable
@@ -59,6 +65,8 @@ func NewNode(listenAddr string, seedPeers []string) (*Node, error) {
 		stats:        nodeCounters{startedAt: time.Now()},
 		rt:           NewRoutingTable(selfID, maxPeers),
 		pendingPings: make(map[string]time.Time),
+		RequireToken: defaultStrictToken,
+		replay:       newReplayCache(),
 	}
 	_, _ = rand.Read(n.tokenSecret[:])
 	for _, p := range seedPeers {
@@ -244,11 +252,27 @@ func (n *Node) sealIfNeeded(frameBytes []byte) ([]byte, error) {
 	return n.NetCipher.Seal(frameBytes, time.Now())
 }
 
+// openIfNeeded authenticates a sealed datagram and refuses one whose nonce this node has
+// already opened, so a captured datagram cannot be replayed inside the timestamp window.
 func (n *Node) openIfNeeded(raw []byte) ([]byte, error) {
 	if n.NetCipher == nil {
 		return raw, nil
 	}
-	return n.NetCipher.Open(raw, time.Now())
+	now := time.Now()
+	plain, err := n.NetCipher.Open(raw, now)
+	if err != nil {
+		n.stats.netDropped.Add(1)
+		return nil, err
+	}
+	switch n.replay.check(raw[:NetNonceSize], now) {
+	case replaySeen:
+		n.stats.replaysDropped.Add(1)
+		return nil, errReplayed
+	case replayFull:
+		n.stats.replayCacheFull.Add(1)
+		return nil, errReplayCacheFull
+	}
+	return plain, nil
 }
 
 func (n *Node) broadcastPingTo(mc *net.UDPConn, gaddr *net.UDPAddr) error {
@@ -329,7 +353,6 @@ func (n *Node) serveMulticastLoop(mc *net.UDPConn, gaddr *net.UDPAddr, stop <-ch
 		}
 		rawPkt, err := n.openIfNeeded(buf[:nr])
 		if err != nil {
-			n.stats.netDropped.Add(1)
 			continue
 		}
 		f, err := DecodeFrame(rawPkt)
