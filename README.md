@@ -1,4 +1,4 @@
-# IPVP v0.8.0
+# IPVP v0.8.1
 
 [![CI](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml/badge.svg)](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/fabriziosalmi/ipvp)](https://github.com/fabriziosalmi/ipvp/releases/latest)
@@ -6,7 +6,7 @@
 
 Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and transport protocol with offline-shared AES-256-GCM network admission, multi-hop Ed25519 delegation, parent-signed zone revocation, 256-bucket Kademlia routing, and mandatory TLS 1.3 / native QUIC public-key pinning.
 
-`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `74 tests + 11 fuzz targets (-race)` · `84.8% coverage` · `44 Go files (<= 494 LoC)`
+`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `75 tests + 11 fuzz targets (-race)` · `84.8% coverage` · `44 Go files (<= 494 LoC)`
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and tran
 
 IPVP needs no central DNS hierarchy, domain registrar, or Certificate Authority: every root identity is anchored directly to a self-certifying Ed25519 public key (`zone_id = base32(sha256(pubkey)[:10])`). Services publish opaque, signed binary TLV records carrying explicit `(family, ip, port, priority, weight)` endpoints, optional multi-hop delegations, and mandatory target public keys verified in constant time during TLS 1.3 and native QUIC handshakes.
 
-![IPVP v0.8.0 two-lock architecture](docs/assets/architecture.svg)
+![IPVP v0.8.1 two-lock architecture](docs/assets/architecture.svg)
 
 ### Minimal Dependencies
 
@@ -45,7 +45,7 @@ IPVP needs no central DNS hierarchy, domain registrar, or Certificate Authority:
 | **Zero CA dependency** | Peer TLS 1.3 and QUIC certificates verified by constant-time Ed25519 raw public-key comparison (`tls_pin.go`, `quic_pin.go`). | CA compromise, DNS hijacking, and MITM proxies |
 | **Monotonic revocation** | Cache rejects older `seq` numbers and keeps expired records as seq high-water marks for 24h+300s; nodes withhold records under a revoked zone and return the `ZoneRevocation` instead; the resolver collects answers for a `120ms` grace window and rejects tombstoned or zone-revoked records (`cache.go`, `resolver.go`). | Split-brain replay of stale signed records |
 
-| Dimension | IPVP v0.8.0 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
+| Dimension | IPVP v0.8.1 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
 |---|---|---|---|---|
 | **Root of trust** | Self-certifying Ed25519 pubkey | ICANN + public CAs | None (LAN trust) | Central coordination server |
 | **Service port** | Explicit in signed TLV record | Separate SRV (rarely enforced) | Local SRV (unsigned) | External / user-managed |
@@ -79,7 +79,7 @@ This section states what the code enforces today and what it does not. It has no
 | A hostile answer cannot steer the resolver | Referrals are literal unicast `ip:port` only (no DNS lookup), at most 8 per answer and 64 addresses per resolution; a record is kept only if its name hashes to the name asked | `TestReferralsAreLiteralAndBounded`, `FuzzResolverResponse` |
 | The relay is not an amplifier | Membership needs a cookie bound to source address and minute; no reply is larger than the packet that caused it; nothing is delivered back to the sender | `TestBlindRelayCapsGroupSize`, `FuzzRelayPacket` |
 
-Fuzzing: the 11 targets in `fuzz_test.go` ran 45s each with 4 workers on darwin/arm64 on the code of this commit, 2.1M to 3.1M executions per target (30.6M in all), 0 failures. Their seeds also run as ordinary tests in CI. With the short-PING check removed, `FuzzNodeDatagram` found the 10-byte request that gets a 20-byte reply in about 1s. Run one with `go test -run '^$' -fuzz '^FuzzServiceRecord$' -fuzztime 60s .`
+Fuzzing: the 11 targets in `fuzz_test.go` ran 45s each with 4 workers on darwin/arm64 on the code of this commit, 2.2M to 3.1M executions per target (30.6M in all), 0 failures. Their seeds also run as ordinary tests in CI. With the short-PING check removed, `FuzzNodeDatagram` found the 10-byte request that gets a 20-byte reply in about 1s. Run one with `go test -run '^$' -fuzz '^FuzzServiceRecord$' -fuzztime 60s .`
 
 ### What it does not protect
 
@@ -334,14 +334,14 @@ go vet ./...
 go test -race -cover ./...
 ```
 
-| Gate / Tool | Result | Measured Evidence (2026-12-25, tree of main `c94cb90`) |
+| Gate / Tool | Result | Measured Evidence (2026-12-25, tree of main `ac17472`) |
 |---|---|---|
 | `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 44 Go files |
 | `go mod tidy` | CLEAN | No drift in `go.mod` / `go.sum`; drift-checked on every CI run |
 | `staticcheck` | CLEAN | 0 issues |
-| `go test -race -cover` | PASS | 74/74 test functions and the seeds of 11 fuzz targets, 0 data races, `84.8%` statement coverage (2729/3219, CI floor: `80%`); 3 consecutive `-count=3` runs green |
+| `go test -race -cover` | PASS | 75/75 test functions and the seeds of 11 fuzz targets, 0 data races, `84.8%` statement coverage (2730/3220, CI floor: `80%`); 3 consecutive `-count=3` runs green |
 | Fuzzing | 0 FAILURES | 11 targets (`fuzz_test.go`), 45s each with 4 workers on darwin/arm64: see [Threat Model](#threat-model) |
-| Break-tests | 36/36 | Each fix of v0.7.0 (18), of the public-surface review (4: `doctor` config defaults for net_key and state, `serve-demo --mcast` control address both ways) and of the threat-model review (7: multicast admission, cache push on PONG, literal referrals, per-answer and per-resolution referral caps, short PING and `FIND_NODE` token, the short PING found by `FuzzNodeDatagram` alone) and of the replay cache and token default (7: replay check, 120s rotation, live generation kept on rotation, full cache refuses, replays kept out of `net_dropped`, `--strict-token` default, `doctor` warning) was disabled in turn and its regression test failed every time |
+| Break-tests | 37/37 | Each fix of v0.7.0 (18), of the public-surface review (4: `doctor` config defaults for net_key and state, `serve-demo --mcast` control address both ways) and of the threat-model review (7: multicast admission, cache push on PONG, literal referrals, per-answer and per-resolution referral caps, short PING and `FIND_NODE` token, the short PING found by `FuzzNodeDatagram` alone) and of the replay cache and token default (7: replay check, 120s rotation, live generation kept on rotation, full cache refuses, replays kept out of `net_dropped`, `--strict-token` default, `doctor` warning) and the `replay:` line of `ipvp status` (1) was disabled in turn and its regression test failed every time. At this commit the 26 scripted ones were run again; the 11 of the public-surface and threat-model reviews were last run on `c94cb90`, and the non-test code has changed since then only in `cmdStatus` and `Version` |
 | `govulncheck` & `gosec` | CLEAN | 0 known Go vulnerabilities; `gosec -severity high -confidence medium -exclude=G115` clean (as in CI; G115 integer-conversion warnings are excluded, 28 at this commit) |
 | `speedup scan` | 0 FINDINGS | 47 files scanned |
 | `slopless *.go` | CLEAN | 0 errors, 0 warnings (largest file `cmd_net.go`, 494 LoC) |
