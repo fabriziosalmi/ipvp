@@ -6,7 +6,7 @@
 
 Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and transport protocol with offline-shared AES-256-GCM network admission, multi-hop Ed25519 delegation, parent-signed zone revocation, 256-bucket Kademlia routing, and mandatory TLS 1.3 / native QUIC public-key pinning.
 
-`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `69 tests + 11 fuzz targets (-race)` · `84.7% coverage` · `42 Go files (<= 493 LoC)`
+`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `74 tests + 11 fuzz targets (-race)` · `84.8% coverage` · `44 Go files (<= 494 LoC)`
 
 ## Table of Contents
 
@@ -41,7 +41,7 @@ IPVP needs no central DNS hierarchy, domain registrar, or Certificate Authority:
 |---|---|---|
 | **Verify the bytes, not a re-encoding** | The Ed25519 signature covers `[kind][body_len][body]` verbatim; TLVs are decoded with strict length checks and duplicate singleton tags rejected, and nothing is trusted or stored until the signature verifies (`wire.go`, `records.go`). | Parser differentials and forged headers |
 | **Reachability before admission** | A peer enters the routing table, and receives the cache, only after echoing a random PING nonce; a valid signed STORE or a PING on the multicast group from an unknown address triggers one PING, never an insert (`node_handlers.go`, `node.go`). | Routing-table poisoning and cache floods towards spoofed UDP sources |
-| **Fail-closed admission** | When `--net-key` is active, unencrypted, tampered, or >±60s skewed packets are silently dropped with zero reply (`netkey.go`). | Active probing by non-members; replay older than 60s (replay inside the window: see [Threat Model](#threat-model)) |
+| **Fail-closed admission** | When `--net-key` is active, unencrypted, tampered, or >±60s skewed packets are silently dropped with zero reply (`netkey.go`), and a node opens each sealed datagram once (`replay.go`). | Active probing by non-members; replay of captured datagrams |
 | **Zero CA dependency** | Peer TLS 1.3 and QUIC certificates verified by constant-time Ed25519 raw public-key comparison (`tls_pin.go`, `quic_pin.go`). | CA compromise, DNS hijacking, and MITM proxies |
 | **Monotonic revocation** | Cache rejects older `seq` numbers and keeps expired records as seq high-water marks for 24h+300s; nodes withhold records under a revoked zone and return the `ZoneRevocation` instead; the resolver collects answers for a `120ms` grace window and rejects tombstoned or zone-revoked records (`cache.go`, `resolver.go`). | Split-brain replay of stale signed records |
 
@@ -73,18 +73,19 @@ This section states what the code enforces today and what it does not. It has no
 | No rollback of a name | `seq` per name only grows; expired records stay as `seq` high-water marks for 24h+300s | `TestLiveRevocationGossipAndReplayBlock`, `TestPruneKeepsSequenceHighWaterMark` |
 | The dialed service holds the published key | TLS 1.3 and QUIC compare the peer Ed25519 key with `target_pubkey` or `next_target_pubkey` in constant time; no CA is consulted | `TestDualKeyRotationPinning`, `tls_pin.go`, `quic_pin.go` |
 | Non-members get nothing back (`--net-key`) | AES-256-GCM over every control datagram; anything that does not open is dropped without a reply; names travel as `HMAC-SHA256(net_key, name)` | `TestNetKeySilentDropReplayAndBlindDHT`, `FuzzNetCipherOpen` |
+| A sealed datagram is answered once (`--net-key`) | The node remembers the nonce of every sealed datagram it opened for 120 to 240s, which covers the ±60s timestamp window; a second copy is dropped and counted in `replays_dropped`; at 65536 remembered nonces new datagrams are refused (`replay_cache_full`) rather than a nonce forgotten early | `TestNodeAnswersASealedDatagramOnce`, `TestReplayCacheKeepsEveryNonceAsLongAsItCanOpen`, `TestReplayCacheFailsClosedWhenFull` |
 | No routing-table entry, and no cache push, for an unproven address | A peer is admitted only after echoing a random 8-byte PING nonce; a STORE or a multicast PING from an unknown address gets one PING of the same size | `TestMulticastPingIsAnsweredByOneProbeOnly`, `FuzzNodeDatagram` |
-| Under `--strict-token`, no reply is larger than the request from an unproven address | `FIND_RECORD` and `FIND_NODE` require a stateless token bound to the caller IP; a PING shorter than the PONG is dropped | `TestStrictTokenRepliesAreNoLargerThanRequests`, `FuzzNodeDatagram` |
+| No reply is larger than the request from an unproven address (`--strict-token`, on by default) | `FIND_RECORD` and `FIND_NODE` require a stateless token bound to the caller IP; a PING shorter than the PONG is dropped; the resolver answers the challenge on its own, at the cost of one extra round trip per new address | `TestStrictTokenRepliesAreNoLargerThanRequests`, `TestStrictTokenIsOnByDefault`, `FuzzNodeDatagram` |
 | A hostile answer cannot steer the resolver | Referrals are literal unicast `ip:port` only (no DNS lookup), at most 8 per answer and 64 addresses per resolution; a record is kept only if its name hashes to the name asked | `TestReferralsAreLiteralAndBounded`, `FuzzResolverResponse` |
 | The relay is not an amplifier | Membership needs a cookie bound to source address and minute; no reply is larger than the packet that caused it; nothing is delivered back to the sender | `TestBlindRelayCapsGroupSize`, `FuzzRelayPacket` |
 
-Fuzzing: the 11 targets in `fuzz_test.go` ran 45s each with 4 workers on darwin/arm64 on the code of this commit, 2.7M to 3.4M executions per target (32.0M in all), 0 failures. Their seeds also run as ordinary tests in CI. With the short-PING check removed, `FuzzNodeDatagram` found the 10-byte request that gets a 20-byte reply in about 1s. Run one with `go test -run '^$' -fuzz '^FuzzServiceRecord$' -fuzztime 60s .`
+Fuzzing: the 11 targets in `fuzz_test.go` ran 45s each with 4 workers on darwin/arm64 on the code of this commit, 2.1M to 3.1M executions per target (30.6M in all), 0 failures. Their seeds also run as ordinary tests in CI. With the short-PING check removed, `FuzzNodeDatagram` found the 10-byte request that gets a 20-byte reply in about 1s. Run one with `go test -run '^$' -fuzz '^FuzzServiceRecord$' -fuzztime 60s .`
 
 ### What it does not protect
 
 - **The pairing URI is the network.** Whoever holds `net_key` is a full member: it reads every control datagram and can inject any of them. There are no per-member keys; removing a member means a new `net_key` on every node (`netkey`, then `pair` everywhere).
-- **Replay inside the 60s window.** Sealed datagrams carry a timestamp but there is no replay cache: `TestSealedDatagramReplayWindow` opens the same datagram at +0s, +1s and +60s and refuses it at +61s, and a node answered the same sealed `FIND_RECORD` three times in three seconds. Replayed STOREs are no-ops (equal `seq`); replayed PINGs and `FIND_RECORD`s are answered to the source address of the replayed packet.
-- **Amplification without `--strict-token`.** `--strict-token` is off by default. Without it a `FIND_RECORD` from any source gets the record: a 78-byte sealed query got a 291-byte answer for a record with one endpoint, and answers can reach the 1200-byte cap.
+- **Replay across a restart or across nodes.** The replay cache is in memory and per node: a node that restarts opens again, once, a datagram it had opened in the last 60s, and a datagram captured on its way to one node can be replayed once to another node of the same network. Replayed STOREs are no-ops (equal `seq`); a replayed PING is answered with a PONG of the same size; a replayed `FIND_RECORD` that carries a token is answered only to the address the token was issued to, and one without a token gets a challenge.
+- **Amplification with `--strict-token=false`.** Turning the token off makes a `FIND_RECORD` from any source get the record: measured with the v0.7.2 binary, where off was the default, a 42-byte query got 255 bytes back and a 78-byte sealed one 291, for a record with one endpoint; answers can reach the 1200-byte cap. With the token on, the same queries get a 26-byte challenge (62 bytes sealed). A `~/.ipvp/config` written by an older `ipvp init` says `strict_token = false` and keeps the token off; `ipvp doctor` warns about it.
 - **Traffic analysis.** Sizes, timing and peer addresses are visible to an on-path observer. A relay operator sees which addresses share a group token. In an open network the lookup key is `SHA-256(name)`, so a known `zone_id` lets anyone test guessed names.
 - **Cache pressure in an open network.** Anyone can fill the 4096-entry record cache and the 1024-entry zone revocation table with records for their own zones; new entries are then refused (roadmap item 3).
 - **Root key loss or theft.** The `zone_id` is the key: there is no recovery and no revocation above the root. A compromised child zone is cut by its parent with a `ZoneRevocation`, which spreads by gossip only; a node that never receives it serves the child until its delegation expires (at most 24h).
@@ -177,12 +178,12 @@ Every TLV field encodes `tag (1B) | len (2B BE) | value (len B)`. Endpoints enco
 |---|---:|---|---|
 | `MsgPing` | `0x01` | Client -> Peer | 8-byte random nonce + 2-byte control port; a shorter PING is dropped. Replies suppressed if `--net-key` fails. |
 | `MsgPong` | `0x02` | Peer -> Client | Echoed nonce. Client rejects replies missing from 30s pending nonce map. |
-| `MsgChallenge` | `0x03` | Peer -> Client | Stateless 16-byte anti-amplification token bound to client IP, asked for `FIND_RECORD` and `FIND_NODE` under `--strict-token`. |
+| `MsgChallenge` | `0x03` | Peer -> Client | Stateless 16-byte anti-amplification token bound to client IP, asked for `FIND_RECORD` and `FIND_NODE` under `--strict-token` (on by default). |
 | `MsgAnnounce` | `0x10` | Origin -> Peers | Signed `ServiceRecord`, tombstone (`ttl=0`), or `ZoneRevocation` gossip broadcast. |
 | `MsgStore` | `0x11` | Peer -> Peer | Replicates verified envelope into peer cache (monotonic `seq` enforced). |
 | `MsgFindRecord` | `0x12` | Client -> Peer | 32-byte lookup hash (`SHA-256(name)` or blind `HMAC-SHA256(net_key, name)`) + optional 16B token. |
 | `MsgRecordResp` | `0x13` | Peer -> Client | Matching active record, revocation tombstone, zone revocation, or peer referrals. |
-| `MsgFindNode` | `0x14` | Client -> Peer | 32-byte target Kademlia node ID for iterative routing lookup + optional 16B token (required under `--strict-token`). |
+| `MsgFindNode` | `0x14` | Client -> Peer | 32-byte target Kademlia node ID for iterative routing lookup + optional 16B token (required under `--strict-token`, on by default). |
 | `MsgNodeResp` | `0x15` | Peer -> Client | Up to 8 XOR-closest peers from the 256-bucket Kademlia table (`kbuckets.go`). |
 
 ### Signed Envelope Kinds & Hard Caps
@@ -229,7 +230,7 @@ A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) t
 | `ipvp serve-demo --key <k> --service <lbl> [--proto tls-tcp\|quic] [--listen <ip:port>] [--mcast] [--net-key <f>]` | Serve a pinned demo endpoint (defaults to preferred port/proto). |
 | `ipvp resolve --name <svc.zone\|petname> [--mcast] [--peers <csv>] [--net-key <f>]` | Resolve and verify full Ed25519 signature & delegation chain. |
 | `ipvp dial --name <svc.zone\|petname> [--mcast] [--peers <csv>] [--net-key <f>]` | Auto-select TLS 1.3 TCP or QUIC with mandatory constant-time pinning. |
-| `ipvp node --ctrl :7357 [--mcast] [--mcast6] [--strict-token] [--state <f>] [--net-key <f>] [--relay <host:port>] [--metrics-addr 127.0.0.1:7358]` | Standalone UDP control-plane node with `/status` and `/metrics`. `--relay` (requires `--net-key`) joins a blind relay group. |
+| `ipvp node --ctrl :7357 [--mcast] [--mcast6] [--strict-token=false] [--state <f>] [--net-key <f>] [--relay <host:port>] [--metrics-addr 127.0.0.1:7358]` | Standalone UDP control-plane node with `/status` and `/metrics`. `--relay` (requires `--net-key`) joins a blind relay group. |
 | `ipvp relay --listen :7359` | Blind UDP relay: cookie-verified membership, max 32 members per group and 512 overall, forwards opaque datagrams to the other members of a 16-byte group. |
 | `ipvp announce-host --key <k> --service <lbl> [--port <n>] [--mcast] [--net-key <f>] [--once]` | Auto-discover non-loopback host IPs and publish records (host / container / VM friendly). |
 | `ipvp ports` | Print the optional preferred port defaults. |
@@ -333,17 +334,17 @@ go vet ./...
 go test -race -cover ./...
 ```
 
-| Gate / Tool | Result | Measured Evidence (2026-12-24, tree of main `e2c2377`) |
+| Gate / Tool | Result | Measured Evidence (2026-12-25, tree of branch `feat/replay-cache-strict-token`) |
 |---|---|---|
-| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 42 Go files |
+| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 44 Go files |
 | `go mod tidy` | CLEAN | No drift in `go.mod` / `go.sum`; drift-checked on every CI run |
 | `staticcheck` | CLEAN | 0 issues |
-| `go test -race -cover` | PASS | 69/69 test functions and the seeds of 11 fuzz targets, 0 data races, `84.7%` statement coverage (2698/3187, CI floor: `80%`); 3 consecutive `-count=3` runs green |
+| `go test -race -cover` | PASS | 74/74 test functions and the seeds of 11 fuzz targets, 0 data races, `84.8%` statement coverage (2729/3219, CI floor: `80%`); 3 consecutive `-count=3` runs green |
 | Fuzzing | 0 FAILURES | 11 targets (`fuzz_test.go`), 45s each with 4 workers on darwin/arm64: see [Threat Model](#threat-model) |
-| Break-tests | 29/29 | Each fix of v0.7.0 (18), of the public-surface review (4: `doctor` config defaults for net_key and state, `serve-demo --mcast` control address both ways) and of the threat-model review (7: multicast admission, cache push on PONG, literal referrals, per-answer and per-resolution referral caps, short PING and `FIND_NODE` token, the short PING found by `FuzzNodeDatagram` alone) was disabled in turn and its regression test failed every time |
+| Break-tests | 36/36 | Each fix of v0.7.0 (18), of the public-surface review (4: `doctor` config defaults for net_key and state, `serve-demo --mcast` control address both ways) and of the threat-model review (7: multicast admission, cache push on PONG, literal referrals, per-answer and per-resolution referral caps, short PING and `FIND_NODE` token, the short PING found by `FuzzNodeDatagram` alone) and of the replay cache and token default (7: replay check, 120s rotation, live generation kept on rotation, full cache refuses, replays kept out of `net_dropped`, `--strict-token` default, `doctor` warning) was disabled in turn and its regression test failed every time |
 | `govulncheck` & `gosec` | CLEAN | 0 known Go vulnerabilities; `gosec -severity high -confidence medium -exclude=G115` clean (as in CI; G115 integer-conversion warnings are excluded, 28 at this commit) |
-| `speedup scan` | 0 FINDINGS | 45 files scanned |
-| `slopless *.go` | CLEAN | 0 errors, 0 warnings (largest file `cmd_net.go`, 493 LoC) |
+| `speedup scan` | 0 FINDINGS | 47 files scanned |
+| `slopless *.go` | CLEAN | 0 errors, 0 warnings (largest file `cmd_net.go`, 494 LoC) |
 | `lizard -C 30` | CLEAN | Non-test code; highest cyclomatic complexity `main` (30). One test function, `TestValidationAndStateCorruptionEdges`, measures 34 |
 | `gitleaks` | CLEAN | 0 secrets in history (`*.key`, `*.netkey` gitignored) |
 
@@ -353,18 +354,18 @@ Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow 
 
 ![Statement coverage per Go file](docs/assets/coverage.svg)
 
-### Core Module Inventory (42 Go Files, <= 493 LoC Each)
+### Core Module Inventory (44 Go Files, <= 494 LoC Each)
 
 | File(s) | Responsibility |
 |---|---|
 | `wire.go`, `records.go` | Fixed 10B header, TLV codec, opaque Ed25519 envelopes, `Delegation` & `ServiceRecord` verification |
 | `node.go`, `node_handlers.go`, `resolver.go`, `ratelimit.go` | UDP control plane, multicast (`%iface`), `CHALLENGE`, `PONG` nonce, grace window, per-IP token bucket |
-| `netkey.go`, `zone_revoke.go`, `kbuckets.go`, `cache.go` | AES-256-GCM admission (`AAD="IPVP-NET-V1"`), blind hashing, zone revocation, 256-bucket Kademlia, monotonic cache |
+| `netkey.go`, `replay.go`, `zone_revoke.go`, `kbuckets.go`, `cache.go` | AES-256-GCM admission (`AAD="IPVP-NET-V1"`), replay cache, blind hashing, zone revocation, 256-bucket Kademlia, monotonic cache |
 | `tls_pin.go`, `quic_pin.go`, `relay.go`, `relay_client.go` | Constant-time Ed25519 pinning on TLS 1.3 TCP & native QUIC, Happy Eyeballs, blind relay (`:7359`) and the node's relay membership |
 | `dns_bridge.go`, `proxy.go`, `resolver_install.go` | Strict `*.ipvp` DNS (`:5354`), pinned HTTP/`CONNECT` proxy (`:7380`), dry-run-first OS resolver config |
 | `hosts.go`, `config.go`, `ports.go`, `metrics.go`, `state.go`, `term.go` | Hot-reloading `PetnameStore`, `~/.ipvp/config`, port registry, `/status` & `/metrics`, persistence, ANSI helpers |
 | `main.go`, `cmd_keys.go`, `cmd_net.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy` |
-| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `fuzz_test.go` | 69 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
+| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `fuzz_test.go` | 74 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
 
 ## Known Boundaries & Roadmap
 
@@ -375,6 +376,7 @@ Done in this cycle:
 - **Homebrew tap**: [`fabriziosalmi/homebrew-ipvp`](https://github.com/fabriziosalmi/homebrew-ipvp) installs v0.7.2 (`brew install`, `brew test` and `brew audit --strict --online` pass; the v0.7.1 and v0.7.2 formulas were bumped by hand with `scripts/bump_formula.py`, because `HOMEBREW_TAP_TOKEN` is not set yet). The tap is the only copy of the formula.
 - **Threat model and fuzzing**: the [Threat Model](#threat-model) section, 11 fuzz targets on every network decoder, and four fixes found while writing them: a PING on the multicast port no longer admits its sender or pushes the cache, resolver referrals are literal addresses and bounded, a PING shorter than its PONG is dropped, and `FIND_NODE` asks for the `--strict-token` token.
 - **Lab run of v0.7.2**: the multicast discovery handshake, the probe that answers a unicast PING, `serve-demo --mcast` and the relay over a Tailscale path, verified between two containers and a laptop (see [Live Cross-Host Verification](#live-cross-host-verification)).
+- **Replay cache and `--strict-token` by default**: a node answers each sealed datagram once, and `FIND_RECORD` and `FIND_NODE` from an unproven address get a 16-byte challenge unless `--strict-token=false`. Measured against real binaries on localhost: a 78-byte sealed `FIND_RECORD` sent three times got 3 answers (873 bytes) from v0.7.2 and 1 answer (a 62-byte challenge) now; a 42-byte open-network `FIND_RECORD` got 255 bytes from v0.7.2 and 26 now.
 - **Release reports**: `release.yml` measures coverage, regenerates `coverage.svg` and builds `IPVP-vX.Y.Z-Technical-Report.pdf`; it stops instead of printing a default number when the measurement is missing, and refuses a tag that differs from `main.Version`. First exercised by v0.7.0 (5 assets plus `SHA256SUMS`, all checksums verified).
 
 Open:
@@ -385,8 +387,6 @@ Open:
 4. **Datagram size**: measured with a 4-hop delegation chain and `--net-key`: 8 IPv6 endpoints give a 1190-byte sealed STORE, 16 give 1398, above the 1200-byte cap, so the record is not sent. A root-zone record with 16 IPv6 endpoints and a rotation key measures 725 bytes.
 5. **Relay lookups**: the relay replicates records by gossip; `FIND_RECORD` is not carried across it, and IPv6 multicast is used for discovery but not for lookups.
 6. **Cross-host re-verification of v0.7.x, the rest**: the multicast discovery handshake, `serve-demo --mcast` and the relay were verified on v0.7.2 on 2026-12-24 (two containers on one bridge, and a laptop over Tailscale). Not re-run across hosts since v0.6.0: IPv6 multicast, QUIC auto-dial, `announce-host --mcast` and zone revocation.
-7. **Replay cache for sealed datagrams**: replay inside the 60s window is answered (see [Threat Model](#threat-model)). A cache of recent nonces for 60s would refuse it; not built yet.
-8. **`--strict-token` by default**: off today, so `FIND_RECORD` answers any source address. Turning it on costs one extra round trip for every new resolver address.
 
 ## Contributing, Security & License
 

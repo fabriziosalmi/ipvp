@@ -98,7 +98,7 @@ func usage() {
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "serve-demo")), "serve a pinned TLS 1.3 or QUIC demo service [--proto tls-tcp|quic]")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "resolve")), "resolve a name or petname and verify its signature chain")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "dial")), "auto-dial (TCP/TLS 1.3 or QUIC) with mandatory Ed25519 pinning")
-	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "node")), "run standalone control-plane node [--mcast] [--mcast6] [--strict-token]")
+	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "node")), "run a control-plane node [--mcast] [--mcast6] [--strict-token=false]")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "relay")), "run a blind UDP relay for nodes behind NAT [--listen :7359]")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "announce-host")), "auto-announce host IPs into the mesh [--service api] [--once]")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "ports")), "list optional preferred port defaults (5354, 7356-7380)")

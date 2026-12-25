@@ -220,7 +220,17 @@ func TestKademliaRoutingTableAndFindNode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FIND_NODE read failed: %v", err)
 	}
+	// The default --strict-token asks an unproven address for its token first.
 	resp, err := DecodeFrame(buf[:nr])
+	if err != nil || resp.Type != MsgChallenge || len(resp.Payload) != tokenSize {
+		t.Fatalf("expected a %d-byte MsgChallenge, got err=%v type=%d", tokenSize, err, resp.Type)
+	}
+	req, _ = EncodeFrame(Frame{Type: MsgFindNode, Payload: append(target[:], resp.Payload...)})
+	_, _ = c.Write(req)
+	if nr, err = c.Read(buf); err != nil {
+		t.Fatalf("FIND_NODE with token read failed: %v", err)
+	}
+	resp, err = DecodeFrame(buf[:nr])
 	if err != nil || resp.Type != MsgNodeResp {
 		t.Fatalf("expected MsgNodeResp, got err=%v type=%d", err, resp.Type)
 	}

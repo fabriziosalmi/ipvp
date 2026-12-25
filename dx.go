@@ -272,6 +272,15 @@ func runDoctor(args []string) bool {
 	} else {
 		fmt.Printf("%s petnames:      %d entries %s\n", badgeOK(), len(pm), cDim("("+*hosts+")"))
 	}
+
+	// 7. Anti-amplification token. A config written by an `ipvp init` older than this default says
+	// strict_token = false, and an explicit value wins over the new default.
+	if cfg.StrictToken {
+		fmt.Printf("%s strict_token:  on\n", badgeOK())
+	} else {
+		fmt.Printf("%s strict_token:  off: FIND_RECORD and FIND_NODE answer any source address (set strict_token = true in %s)\n",
+			badgeWarn(), DefaultConfigPath())
+	}
 	return ok
 }
 
@@ -293,7 +302,7 @@ func cmdUp(args []string) {
 	statePath := fs.String("state", cfg.State, "binary state persistence file")
 	hosts := fs.String("hosts", cfg.Hosts, "petname hosts file path")
 	netKeyPath := fs.String("net-key", cfg.NetKey, "offline-shared 32B network key file")
-	strictToken := fs.Bool("strict-token", cfg.StrictToken, "require stateless MsgChallenge token on FIND_RECORD")
+	strictToken := fs.Bool("strict-token", cfg.StrictToken, "challenge unproven addresses before answering FIND_RECORD and FIND_NODE")
 	relay := fs.String("relay", cfg.Relay, "blind relay host:port to join (requires --net-key)")
 	timeout := fs.Duration("timeout", 2*time.Second, "lookup/dial timeout")
 	_ = fs.Parse(args)

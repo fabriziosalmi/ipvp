@@ -35,13 +35,14 @@ type ClientConfig struct {
 func DefaultClientConfig() ClientConfig {
 	dir := defaultIPVPDir()
 	return ClientConfig{
-		Ctrl:    fmt.Sprintf(":%d", DefaultCtrlPort),
-		DNS:     "127.0.0.1:5354",
-		Proxy:   "127.0.0.1:7380",
-		Metrics: "127.0.0.1:7358",
-		Mcast:   true,
-		State:   filepath.Join(dir, "state.bin"),
-		Hosts:   filepath.Join(dir, "hosts"),
+		Ctrl:        fmt.Sprintf(":%d", DefaultCtrlPort),
+		DNS:         "127.0.0.1:5354",
+		Proxy:       "127.0.0.1:7380",
+		Metrics:     "127.0.0.1:7358",
+		Mcast:       true,
+		StrictToken: defaultStrictToken,
+		State:       filepath.Join(dir, "state.bin"),
+		Hosts:       filepath.Join(dir, "hosts"),
 	}
 }
 

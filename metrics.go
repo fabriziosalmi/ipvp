@@ -18,6 +18,8 @@ type nodeCounters struct {
 	invalidFrames     atomic.Uint64
 	invalidRecords    atomic.Uint64
 	netDropped        atomic.Uint64
+	replaysDropped    atomic.Uint64
+	replayCacheFull   atomic.Uint64
 	recordsStored     atomic.Uint64
 	revocationsStored atomic.Uint64
 	pongsAccepted     atomic.Uint64
@@ -38,6 +40,8 @@ type NodeStats struct {
 	InvalidFrames     uint64 `json:"invalid_frames"`
 	InvalidRecords    uint64 `json:"invalid_records"`
 	NetDropped        uint64 `json:"net_dropped"`
+	ReplaysDropped    uint64 `json:"replays_dropped"`
+	ReplayCacheFull   uint64 `json:"replay_cache_full"`
 	RecordsStored     uint64 `json:"records_stored"`
 	RevocationsStored uint64 `json:"revocations_stored"`
 	PongsAccepted     uint64 `json:"pongs_accepted"`
@@ -64,6 +68,8 @@ func (n *Node) Stats() NodeStats {
 		InvalidFrames:     n.stats.invalidFrames.Load(),
 		InvalidRecords:    n.stats.invalidRecords.Load(),
 		NetDropped:        n.stats.netDropped.Load(),
+		ReplaysDropped:    n.stats.replaysDropped.Load(),
+		ReplayCacheFull:   n.stats.replayCacheFull.Load(),
 		RecordsStored:     n.stats.recordsStored.Load(),
 		RevocationsStored: n.stats.revocationsStored.Load(),
 		PongsAccepted:     n.stats.pongsAccepted.Load(),
@@ -98,7 +104,9 @@ func (n *Node) ServeMetrics(listenAddr string, stop <-chan struct{}) error {
 			{"ipvp_challenges_sent_total", "counter", "Anti-amplification challenges sent.", s.ChallengesSent},
 			{"ipvp_invalid_frames_total", "counter", "Datagrams that failed frame decoding.", s.InvalidFrames},
 			{"ipvp_invalid_records_total", "counter", "Envelopes that failed verification or cache policy.", s.InvalidRecords},
-			{"ipvp_net_dropped_total", "counter", "Datagrams dropped by net_key authentication.", s.NetDropped},
+			{"ipvp_net_dropped_total", "counter", "Datagrams dropped by net_key authentication or the timestamp window.", s.NetDropped},
+			{"ipvp_replays_dropped_total", "counter", "Sealed datagrams this node had already opened (replays).", s.ReplaysDropped},
+			{"ipvp_replay_cache_full_total", "counter", "Sealed datagrams refused because the replay cache was full.", s.ReplayCacheFull},
 			{"ipvp_records_stored_total", "counter", "Service records stored.", s.RecordsStored},
 			{"ipvp_revocations_stored_total", "counter", "Record tombstones and zone revocations stored.", s.RevocationsStored},
 			{"ipvp_pongs_accepted_total", "counter", "PONGs matching an outstanding PING nonce.", s.PongsAccepted},

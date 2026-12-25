@@ -27,7 +27,8 @@ func cmdNode(args []string) {
 	mcast6 := fs.Bool("mcast6", false, "enable LAN IPv6 multicast zero-config discovery")
 	mcast6Addr := fs.String("mcast6-addr", DefaultMulticastAddr6, "IPv6 multicast group:port")
 	statePath := fs.String("state", "", "optional binary state persistence file")
-	strictToken := fs.Bool("strict-token", false, "require stateless MsgChallenge token on FIND_RECORD (anti-amplification)")
+	strictToken := fs.Bool("strict-token", defaultStrictToken,
+		"challenge unproven addresses before answering FIND_RECORD and FIND_NODE (anti-amplification)")
 	netKeyPath := fs.String("net-key", "", "offline-shared 32B network key file (enables AES-256-GCM silent-drop mode)")
 	metricsAddr := fs.String("metrics-addr", "", "optional local HTTP addr for /status (JSON) and /metrics (Prometheus)")
 	relay := fs.String("relay", "", "blind relay host:port to join (requires --net-key)")
