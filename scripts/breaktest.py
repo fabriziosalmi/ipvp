@@ -228,6 +228,13 @@ CASES = [
      [("config.go", ("\tfmt.Printf(\"  %s replays_dropped=%d replay_cache_full=%d\\n\",\n"
                      "\t\tcBold(\"replay:    \"), s.ReplaysDropped, s.ReplayCacheFull)\n"), "")],
      "TestStatusShowsReplayCounters"),
+    # ipvp id
+    ("I1", "ipvp id prints the public key, never the private one",
+     [("cmd_id.go", "\t\tPublicKey: hex.EncodeToString(pub),\n", "\t\tPublicKey: hex.EncodeToString(raw),\n")],
+     "TestIDJSONTellsTheIdentityAndNoSecret"),
+    ("I2", "ipvp id names a missing identity",
+     [("cmd_id.go", "\t\tif os.IsNotExist(err) {\n", "\t\tif false {\n")],
+     "TestIDReportRefusesAMissingOrBrokenIdentity"),
 ]
 
 
