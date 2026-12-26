@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/ed25519"
 	"crypto/tls"
@@ -112,15 +113,7 @@ func TestExposeRefusesClientsWithoutTheNetKey(t *testing.T) {
 		}
 	}
 
-	noALPN := PinnedTLSConfig(rig.pub)
-	noALPN.NextProtos = nil
-	if c, err := tls.Dial("tcp", rig.addr, noALPN); err == nil {
-		_, _ = c.Write(append(make([]byte, exposeProofSize), "GET / HTTP/1.0\r\n\r\n"...))
-		if n, _ := c.Read(make([]byte, 64)); n > 0 {
-			t.Errorf("a client without %s got %d bytes back", ExposeALPN, n)
-		}
-		_ = c.Close()
-	}
+	assertUpgradeReply(t, rig)
 
 	// A proof read on one session must not open another.
 	first, err := tls.Dial("tcp", rig.addr, PinnedTLSConfig(rig.pub))
@@ -148,6 +141,29 @@ func TestExposeRefusesClientsWithoutTheNetKey(t *testing.T) {
 	}
 }
 
+// assertUpgradeReply plays a client that predates expose (v0.8.1 and older: no ALPN, an
+// HTTP request right after the handshake). It must get a 426 that says to upgrade.
+func assertUpgradeReply(t *testing.T, rig *exposeRig) {
+	t.Helper()
+	noALPN := PinnedTLSConfig(rig.pub)
+	noALPN.NextProtos = nil
+	c, err := tls.Dial("tcp", rig.addr, noALPN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_, _ = io.WriteString(c, "GET /an-old-client-request-line HTTP/1.1\r\nHost: web\r\nConnection: close\r\n\r\n")
+	_ = c.SetReadDeadline(time.Now().Add(3 * time.Second))
+	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatalf("an old client got no readable reply: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusUpgradeRequired || !strings.Contains(string(body), "upgrade ipvp") {
+		t.Fatalf("an old client got %d %q, want 426 and an upgrade hint", resp.StatusCode, body)
+	}
+}
+
 // Without a net_key expose starts only when asked to be open, and then anyone connects.
 func TestExposeWithoutNetKeyIsOpenOnlyWhenAsked(t *testing.T) {
 	a := testNetCipher(t, 1)
@@ -168,17 +184,7 @@ func TestExposeWithoutNetKeyIsOpenOnlyWhenAsked(t *testing.T) {
 	}
 	// A client that does not speak the expose protocol would have the first 32 bytes of its
 	// request taken as the proof: it is refused instead of reaching the service garbled.
-	noALPN := PinnedTLSConfig(rig.pub)
-	noALPN.NextProtos = nil
-	c, err := tls.Dial("tcp", rig.addr, noALPN)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _ = io.WriteString(c, "GET /an-old-client-request-line HTTP/1.0\r\n\r\n")
-	if n, _ := c.Read(make([]byte, 64)); n > 0 {
-		t.Errorf("a client without %s got %d bytes back from an open expose", ExposeALPN, n)
-	}
-	_ = c.Close()
+	assertUpgradeReply(t, rig)
 	waitFor(t, "the refusal", func() bool { return rig.st.refused.Load() >= 1 })
 	if rig.hits.Load() != 2 {
 		t.Fatalf("hits=%d, want only the 2 proxied requests", rig.hits.Load())
@@ -330,5 +336,29 @@ func TestEveryHelpedCommandIsDispatched(t *testing.T) {
 		if !helped[name] {
 			t.Errorf("main dispatches %q but help does not list it", name)
 		}
+	}
+}
+
+// With no listen address, expose publishes the default-route address of each family, not
+// every interface: Tailscale, container and VM bridges stay out of the record.
+func TestExposeDefaultPublishesOneAddressPerFamily(t *testing.T) {
+	eps, err := exposeEndpoints(&net.TCPAddr{IP: net.IPv6unspecified, Port: 4443}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := map[netip.Addr]bool{netip.MustParseAddr("127.0.0.1"): true}
+	for _, a := range LocalInterfaceAddrs() {
+		known[a] = true
+	}
+	perFamily := map[byte]int{}
+	for _, ep := range eps {
+		perFamily[ep.Family()]++
+		if !known[ep.Addr] {
+			t.Errorf("published %v, which is not an address of this host", ep.Addr)
+		}
+	}
+	t.Logf("published %v (interfaces: %v)", eps, LocalInterfaceAddrs())
+	if len(primaryAddrs()) > 0 && (perFamily[4] > 1 || perFamily[6] > 1) {
+		t.Fatalf("published %v: want at most one address per family", eps)
 	}
 }

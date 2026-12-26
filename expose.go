@@ -36,6 +36,11 @@ var (
 	errExposeProof = errors.New("expose: client did not prove the net_key")
 )
 
+// exposeUpgradeReply tells a client that predates expose why it gets nothing: an older
+// ipvp proxy relays it to the browser instead of an empty reply.
+const exposeUpgradeReply = "HTTP/1.1 426 Upgrade Required\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n" +
+	"this service is published with ipvp expose: the client must send the " + ExposeALPN + " proof, upgrade ipvp\n"
+
 // exposeProof binds the net_key to one TLS session: HMAC-SHA256, keyed with a subkey of
 // the net_key, over 32 bytes of exported keying material. A proof read on one session is
 // useless on any other. Without a net_key (an open network) the proof is 32 zero bytes.
@@ -124,8 +129,31 @@ func exposeTLSConfig(priv ed25519.PrivateKey, name string) (*tls.Config, error) 
 	}, nil
 }
 
+// primaryAddrs returns, per family, the source address the system picks toward an
+// off-link destination: the address of the default route. Connecting a UDP socket sends
+// no packet. Tailscale, container and VM bridges are left out unless they carry it.
+func primaryAddrs() []netip.Addr {
+	var out []netip.Addr
+	for _, probe := range []string{"192.0.2.1:9", "[2001:db8::1]:9"} {
+		c, err := net.Dial("udp", probe)
+		if err != nil {
+			continue
+		}
+		if ua, ok := c.LocalAddr().(*net.UDPAddr); ok {
+			if a, ok := netip.AddrFromSlice(ua.IP); ok {
+				if a = a.Unmap(); !a.IsLoopback() && !a.IsUnspecified() && !a.IsLinkLocalUnicast() {
+					out = append(out, a)
+				}
+			}
+		}
+		_ = c.Close()
+	}
+	return out
+}
+
 // exposeEndpoints lists what the record publishes: the override when given, else the
-// listen address, or this host's interface addresses when it listens on every interface.
+// listen address, or the default-route address of each family when it listens on every
+// interface (all interface addresses when there is no default route).
 func exposeEndpoints(listen net.Addr, override []string) ([]Endpoint, error) {
 	aps := make([]netip.AddrPort, 0, len(override))
 	for _, s := range override {
@@ -143,7 +171,10 @@ func exposeEndpoints(listen net.Addr, override []string) ([]Endpoint, error) {
 		ap := tcp.AddrPort()
 		addrs := []netip.Addr{ap.Addr().Unmap()}
 		if ap.Addr().IsUnspecified() {
-			if addrs = LocalInterfaceAddrs(); len(addrs) == 0 {
+			if addrs = primaryAddrs(); len(addrs) == 0 {
+				addrs = LocalInterfaceAddrs()
+			}
+			if len(addrs) == 0 {
 				addrs = []netip.Addr{netip.MustParseAddr("127.0.0.1")}
 			}
 		}
@@ -193,6 +224,9 @@ func serveExposedConn(raw net.Conn, cfg *tls.Config, upstream netip.AddrPort, nc
 	_ = tc.SetDeadline(time.Now().Add(exposeAdmitWithin))
 	if err := admitExposeClient(tc, nc); err != nil {
 		st.refused.Add(1)
+		if errors.Is(err, errExposeALPN) {
+			_, _ = io.WriteString(tc, exposeUpgradeReply)
+		}
 		return
 	}
 	_ = tc.SetDeadline(time.Time{})
