@@ -160,7 +160,8 @@ CASES = [
      "TestReplayCacheKeepsEveryNonceAsLongAsItCanOpen"),
     # ipvp expose
     ("E1", "expose checks the proof",
-     [("expose.go", "\tif subtle.ConstantTimeCompare(got[:], want[:]) != 1 {", "\tif false {")],
+     [("expose.go", "\tif subtle.ConstantTimeCompare(got[:], want[:]) != 1 {",
+       "\tif subtle.ConstantTimeCompare(got[:], want[:]) != 1 && false {")],
      "TestExposeRefusesClientsWithoutTheNetKey"),
     ("E2", "the proof is keyed with the net_key",
      [("expose.go", "\tsub := hmac.New(sha256.New, nc.key[:])", "\tsub := hmac.New(sha256.New, nil)")],
@@ -193,7 +194,7 @@ CASES = [
      "TestExposeServesALocalServiceThroughTheProxy"),
     ("E11", "the proxy sends the proof",
      [("proxy.go", "\t\tif err := GreetExposed(conn, nc, timeout); err != nil {",
-       "\t\tif err := error(nil); err != nil {")],
+       "\t\t_ = nc\n\t\tif err := error(nil); err != nil {")],
      "TestExposeServesALocalServiceThroughTheProxy"),
     ("E12", "no proof is sent to other pinned services",
      [("expose.go", "\tif cs.NegotiatedProtocol != ExposeALPN {\n\t\treturn nil\n\t}\n", "")],
