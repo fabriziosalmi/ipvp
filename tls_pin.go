@@ -90,6 +90,9 @@ func SortEndpoints(eps []Endpoint) []Endpoint {
 	return out
 }
 
+// errDialSuperseded is the result of an attempt that never started: another one won.
+var errDialSuperseded = errors.New("not attempted: another endpoint answered first")
+
 // HappyEyeballsDialPinned dials IPv6 and IPv4 endpoints with a staggered race and mandatory TLS 1.3 pubkey pinning.
 func HappyEyeballsDialPinned(
 	eps []Endpoint,
@@ -112,6 +115,8 @@ func HappyEyeballsDialPinned(
 		ep   Endpoint
 		err  error
 	}
+	// Every attempt sends exactly one result into a channel sized for all of them, so the
+	// loop below and the goroutine that closes runner-ups always get what they wait for.
 	resCh := make(chan dialResult, len(ordered))
 	done := make(chan struct{})
 	defer close(done)
@@ -123,6 +128,7 @@ func HappyEyeballsDialPinned(
 				select {
 				case <-done:
 					t.Stop()
+					resCh <- dialResult{err: errDialSuperseded, ep: target}
 					return
 				case <-t.C:
 				}
@@ -141,12 +147,7 @@ func HappyEyeballsDialPinned(
 				return
 			}
 			_ = tc.SetDeadline(time.Time{})
-			select {
-			case <-done:
-				_ = tc.Close()
-			default:
-				resCh <- dialResult{conn: tc, ep: target}
-			}
+			resCh <- dialResult{conn: tc, ep: target} // a runner-up is closed by its reader
 		}(i, ep)
 	}
 

@@ -216,6 +216,13 @@ CASES = [
     ("E14", "main dispatches expose",
      [("main.go", "\"expose\": cmdExpose, ", "")],
      "TestEveryHelpedCommandIsDispatched"),
+    # pinned dial
+    ("D1", "a superseded TCP attempt still reports its result",
+     [("tls_pin.go", "\t\t\t\t\tresCh <- dialResult{err: errDialSuperseded, ep: target}\n", "")],
+     "TestPinnedDialLeavesNoGoroutineBehind"),
+    ("D2", "a QUIC attempt reports its result when the context ends",
+     [("quic_pin.go", "\t\t\t\t\tresCh <- result{err: dialCtx.Err(), ep: target}\n", "")],
+     "TestQUICDialReturnsWhenTheContextEnds"),
     # ipvp status
     ("S1", "ipvp status prints the replay counters",
      [("config.go", ("\tfmt.Printf(\"  %s replays_dropped=%d replay_cache_full=%d\\n\",\n"

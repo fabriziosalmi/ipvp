@@ -54,6 +54,7 @@ func HappyEyeballsDialQUICPinned(
 		ep   Endpoint
 		err  error
 	}
+	// Every attempt sends exactly one result, also when the context ends first.
 	resCh := make(chan result, len(ordered))
 	dialCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -65,6 +66,7 @@ func HappyEyeballsDialQUICPinned(
 				select {
 				case <-dialCtx.Done():
 					t.Stop()
+					resCh <- result{err: dialCtx.Err(), ep: target}
 					return
 				case <-t.C:
 				}
@@ -76,12 +78,12 @@ func HappyEyeballsDialQUICPinned(
 				resCh <- result{err: err, ep: target}
 				return
 			}
-			select {
-			case <-dialCtx.Done():
+			if err := dialCtx.Err(); err != nil {
 				_ = conn.CloseWithError(0, "cancelled")
-			default:
-				resCh <- result{conn: conn, ep: target}
+				resCh <- result{err: err, ep: target}
+				return
 			}
+			resCh <- result{conn: conn, ep: target} // a runner-up is closed by its reader
 		}(i, ep)
 	}
 
