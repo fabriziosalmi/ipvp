@@ -15,6 +15,17 @@ var (
 	Commit  = "dev"
 )
 
+// commands maps each subcommand to its handler; help and version are handled in main.
+var commands = map[string]func([]string){
+	"keygen": cmdKeygen, "delegate": cmdDelegate, "inspect": cmdInspect, "node": cmdNode,
+	"serve-demo": cmdServeDemo, "expose": cmdExpose, "resolve": cmdResolve, "dial": cmdDial,
+	"dns-bridge": cmdDNSBridge, "proxy": cmdProxy, "revoke": cmdRevoke, "rotate": cmdRotate,
+	"install-resolver": cmdInstallResolver, "netkey": cmdNetKey, "up": cmdUp, "pair": cmdPair,
+	"alias": cmdAlias, "doctor": cmdDoctor, "ports": func([]string) { cmdPorts() }, "init": cmdInit,
+	"status": cmdStatus, "qr": cmdQR, "relay": cmdRelay, "revoke-zone": cmdRevokeZone,
+	"announce-host": cmdAnnounceHost, "export-caddy": cmdExportCaddy, "mcp-bridge": cmdMCPBridge,
+}
+
 func main() {
 	if len(os.Args) < 2 {
 		usage()
@@ -23,65 +34,18 @@ func main() {
 	switch os.Args[1] {
 	case "help", "-h", "--help":
 		usage()
+		return
 	case "version", "-v", "--version":
 		fmt.Printf("ipvp %s (%s)\n", Version, Commit)
-	case "keygen":
-		cmdKeygen(os.Args[2:])
-	case "delegate":
-		cmdDelegate(os.Args[2:])
-	case "inspect":
-		cmdInspect(os.Args[2:])
-	case "node":
-		cmdNode(os.Args[2:])
-	case "serve-demo":
-		cmdServeDemo(os.Args[2:])
-	case "resolve":
-		cmdResolve(os.Args[2:])
-	case "dial":
-		cmdDial(os.Args[2:])
-	case "dns-bridge":
-		cmdDNSBridge(os.Args[2:])
-	case "proxy":
-		cmdProxy(os.Args[2:])
-	case "revoke":
-		cmdRevoke(os.Args[2:])
-	case "rotate":
-		cmdRotate(os.Args[2:])
-	case "install-resolver":
-		cmdInstallResolver(os.Args[2:])
-	case "netkey":
-		cmdNetKey(os.Args[2:])
-	case "up":
-		cmdUp(os.Args[2:])
-	case "pair":
-		cmdPair(os.Args[2:])
-	case "alias":
-		cmdAlias(os.Args[2:])
-	case "doctor":
-		cmdDoctor(os.Args[2:])
-	case "ports":
-		cmdPorts()
-	case "init":
-		cmdInit(os.Args[2:])
-	case "status":
-		cmdStatus(os.Args[2:])
-	case "qr":
-		cmdQR(os.Args[2:])
-	case "relay":
-		cmdRelay(os.Args[2:])
-	case "revoke-zone":
-		cmdRevokeZone(os.Args[2:])
-	case "announce-host":
-		cmdAnnounceHost(os.Args[2:])
-	case "export-caddy":
-		cmdExportCaddy(os.Args[2:])
-	case "mcp-bridge":
-		cmdMCPBridge(os.Args[2:])
-	default:
+		return
+	}
+	cmd, ok := commands[os.Args[1]]
+	if !ok {
 		fmt.Fprintf(os.Stderr, "%s unknown command %q: run %s for available commands\n",
 			cRed("✗"), os.Args[1], cBold("ipvp help"))
 		os.Exit(1)
 	}
+	cmd(os.Args[2:])
 }
 
 func usage() {
@@ -96,6 +60,7 @@ func usage() {
 	fmt.Println()
 	printSection("Services & network")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "serve-demo")), "serve a pinned TLS 1.3 or QUIC demo service [--proto tls-tcp|quic]")
+	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "expose")), "publish a local service through a pinned endpoint [--service --to 127.0.0.1:<port>]")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "resolve")), "resolve a name or petname and verify its signature chain")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "dial")), "auto-dial (TCP/TLS 1.3 or QUIC) with mandatory Ed25519 pinning")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "node")), "run a control-plane node [--mcast] [--mcast6] [--strict-token=false]")

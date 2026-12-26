@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/quic-go/quic-go"
@@ -84,7 +85,7 @@ func HappyEyeballsDialQUICPinned(
 		}(i, ep)
 	}
 
-	var lastErr error
+	var failures []string
 	for i := range ordered {
 		r := <-resCh
 		if r.err == nil && r.conn != nil {
@@ -100,7 +101,7 @@ func HappyEyeballsDialQUICPinned(
 			}
 			return r.conn, r.ep, nil
 		}
-		lastErr = r.err
+		failures = append(failures, fmt.Sprintf("%s: %v", r.ep.AddrPort(), r.err))
 	}
-	return nil, Endpoint{}, fmt.Errorf("all IPVP QUIC endpoints failed: %w", lastErr)
+	return nil, Endpoint{}, fmt.Errorf("all %d IPVP QUIC endpoints failed: %s", len(ordered), strings.Join(failures, "; "))
 }

@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -48,7 +49,10 @@ func PinnedTLSConfig(expectedPub ed25519.PublicKey, nextPub ...ed25519.PublicKey
 		alt = nextPub[0]
 	}
 	return &tls.Config{
-		MinVersion:         tls.VersionTLS13,
+		MinVersion: tls.VersionTLS13,
+		// ExposeALPN lets an `ipvp expose` endpoint ask for the client's proof; a server
+		// with no ALPN ignores the list, and one speaking only http/1.1 still matches.
+		NextProtos:         []string{ExposeALPN, "http/1.1"},
 		InsecureSkipVerify: true, // #nosec G402 -- CA chain unused; Ed25519 pubkey verified strictly in VerifyConnection below.
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) == 0 {
@@ -146,7 +150,7 @@ func HappyEyeballsDialPinned(
 		}(i, ep)
 	}
 
-	var lastErr error
+	var failures []string
 	for i := range ordered {
 		r := <-resCh
 		if r.err == nil && r.conn != nil {
@@ -162,7 +166,7 @@ func HappyEyeballsDialPinned(
 			}
 			return r.conn, r.ep, nil
 		}
-		lastErr = r.err
+		failures = append(failures, fmt.Sprintf("%s: %v", r.ep.AddrPort(), r.err))
 	}
-	return nil, Endpoint{}, fmt.Errorf("all IPVP endpoints failed: %w", lastErr)
+	return nil, Endpoint{}, fmt.Errorf("all %d IPVP endpoints failed: %s", len(ordered), strings.Join(failures, "; "))
 }
