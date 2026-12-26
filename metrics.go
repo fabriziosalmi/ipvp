@@ -79,13 +79,15 @@ func (n *Node) Stats() NodeStats {
 	}
 }
 
-// ServeMetrics exposes read-only /status (JSON) and /metrics (Prometheus text) endpoints.
+// ServeMetrics exposes read-only /status (JSON), /metrics (Prometheus text) and /services
+// (JSON, to this machine only; see servicesHandler) endpoints.
 func (n *Node) ServeMetrics(listenAddr string, stop <-chan struct{}) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(n.Stats())
 	})
+	mux.HandleFunc("/services", n.servicesHandler)
 	mux.HandleFunc("/metrics", func(w http.ResponseWriter, r *http.Request) {
 		s := n.Stats()
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")

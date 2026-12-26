@@ -237,7 +237,7 @@ func (c *RecordCache) AllActive(now time.Time) [][]byte {
 	defer c.mu.RUnlock()
 	var out [][]byte
 	for _, e := range c.entries {
-		if e.Revoked || e.Record.IsExpired(now) || c.isDelegationRevokedLocked(e.Record) {
+		if !c.activeLocked(e, now) {
 			continue
 		}
 		cp := make([]byte, len(e.Raw))
@@ -277,4 +277,22 @@ func XORLess(a, b [32]byte) bool {
 		}
 	}
 	return false
+}
+
+// activeLocked: neither revoked, nor expired, nor cut by a zone revocation.
+func (c *RecordCache) activeLocked(e cachedEntry, now time.Time) bool {
+	return !e.Revoked && !e.Record.IsExpired(now) && !c.isDelegationRevokedLocked(e.Record)
+}
+
+// ActiveRecords returns the decoded records that AllActive returns as envelopes.
+func (c *RecordCache) ActiveRecords(now time.Time) []ServiceRecord {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	var out []ServiceRecord
+	for _, e := range c.entries {
+		if c.activeLocked(e, now) {
+			out = append(out, e.Record)
+		}
+	}
+	return out
 }
