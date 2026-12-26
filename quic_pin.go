@@ -85,7 +85,7 @@ func HappyEyeballsDialQUICPinned(
 		}(i, ep)
 	}
 
-	var failures []string
+	failures := make([]string, 0, len(ordered))
 	for i := range ordered {
 		r := <-resCh
 		if r.err == nil && r.conn != nil {

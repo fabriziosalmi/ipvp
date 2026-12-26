@@ -43,6 +43,10 @@ func cmdExpose(args []string) {
 	if err != nil {
 		log.Fatal(err)
 	}
+	ttl32, err := exposeTTL(*ttl)
+	if err != nil {
+		log.Fatal(err)
+	}
 	nc := mustLoadNetCipher(*netKeyPath)
 	if err := checkExposeAccess(nc, *public, upstream.String()); err != nil {
 		log.Fatal(err)
@@ -86,7 +90,7 @@ func cmdExpose(args []string) {
 
 	rec := ServiceRecord{
 		ZonePubKey: pub, RootPubKey: pub, FullName: fullName, Proto: ProtoTLSTCP,
-		Seq: uint64(time.Now().Unix()), TTL: uint32(*ttl), IssuedAt: time.Now().Unix(),
+		Seq: uint64(time.Now().Unix()), TTL: ttl32, IssuedAt: time.Now().Unix(),
 		TargetPubKey: pub, Endpoints: eps,
 	}
 	env, err := rec.Sign(priv)

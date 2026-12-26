@@ -99,6 +99,18 @@ func checkExposeAccess(nc *NetCipher, public bool, upstream string) error {
 	return nil
 }
 
+// minExposeTTL keeps the record alive: it is re-signed every ttl/2 seconds, at least 5.
+const minExposeTTL = 10
+
+// exposeTTL checks --ttl: 0 would publish an expired record (a revocation of the name),
+// and the record format caps it at MaxTTLSeconds.
+func exposeTTL(ttl uint) (uint32, error) {
+	if ttl < minExposeTTL || ttl > MaxTTLSeconds {
+		return 0, fmt.Errorf("--ttl %d: want %d to %d seconds", ttl, minExposeTTL, MaxTTLSeconds)
+	}
+	return uint32(ttl), nil
+}
+
 // exposeTLSConfig serves the zone key and offers only ExposeALPN.
 func exposeTLSConfig(priv ed25519.PrivateKey, name string) (*tls.Config, error) {
 	cert, err := BuildSelfSignedTLSCert(priv, name)
@@ -115,7 +127,7 @@ func exposeTLSConfig(priv ed25519.PrivateKey, name string) (*tls.Config, error) 
 // exposeEndpoints lists what the record publishes: the override when given, else the
 // listen address, or this host's interface addresses when it listens on every interface.
 func exposeEndpoints(listen net.Addr, override []string) ([]Endpoint, error) {
-	var aps []netip.AddrPort
+	aps := make([]netip.AddrPort, 0, len(override))
 	for _, s := range override {
 		ap, err := netip.ParseAddrPort(s)
 		if err != nil || ap.Port() == 0 {
@@ -135,6 +147,7 @@ func exposeEndpoints(listen net.Addr, override []string) ([]Endpoint, error) {
 				addrs = []netip.Addr{netip.MustParseAddr("127.0.0.1")}
 			}
 		}
+		aps = make([]netip.AddrPort, 0, len(addrs))
 		for _, a := range addrs {
 			aps = append(aps, netip.AddrPortFrom(a, ap.Port()))
 		}

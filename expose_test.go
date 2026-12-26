@@ -185,6 +185,19 @@ func TestExposeWithoutNetKeyIsOpenOnlyWhenAsked(t *testing.T) {
 	}
 }
 
+// --ttl 0 would publish an expired record, that is a revocation of the name.
+func TestExposeTTLBounds(t *testing.T) {
+	for _, tc := range []struct {
+		ttl uint
+		ok  bool
+	}{{0, false}, {9, false}, {10, true}, {120, true}, {MaxTTLSeconds, true}, {MaxTTLSeconds + 1, false}, {1 << 33, false}} {
+		got, err := exposeTTL(tc.ttl)
+		if (err == nil) != tc.ok || (tc.ok && uint(got) != tc.ttl) {
+			t.Errorf("exposeTTL(%d) = %d, %v; want ok=%v", tc.ttl, got, err, tc.ok)
+		}
+	}
+}
+
 func TestExposeUpstreamMustBeLoopback(t *testing.T) {
 	for _, tc := range []struct {
 		in string
