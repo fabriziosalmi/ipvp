@@ -235,6 +235,25 @@ CASES = [
     ("I2", "ipvp id names a missing identity",
      [("cmd_id.go", "\t\tif os.IsNotExist(err) {\n", "\t\tif false {\n")],
      "TestIDReportRefusesAMissingOrBrokenIdentity"),
+    # GET /services and ipvp ls. A revocation is a TTL 0 record, which IsExpired already
+    # refuses, so dropping the e.Revoked check alone changes nothing and has no case here.
+    ("L1", "the service list leaves out expired records",
+     [("cache.go", "!e.Revoked && !e.Record.IsExpired(now) && ", "!e.Revoked && ")],
+     "TestServicesListOnlyActiveRecordsByDevice"),
+    ("L2", "the service list leaves out records cut by a zone revocation",
+     [("cache.go", " && !c.isDelegationRevokedLocked(e.Record)\n}", "\n}")],
+     "TestServicesListOnlyActiveRecordsByDevice"),
+    ("L3", "the service list goes to loopback clients only",
+     [("services.go", "\tif !isLoopbackRemote(r.RemoteAddr) || !isLoopbackHost(r.Host) {\n",
+       "\tif !isLoopbackHost(r.Host) {\n")],
+     "TestServicesAreServedToThisMachineOnly"),
+    ("L4", "the service list refuses a foreign Host header (DNS rebinding)",
+     [("services.go", "\tif !isLoopbackRemote(r.RemoteAddr) || !isLoopbackHost(r.Host) {\n",
+       "\tif !isLoopbackRemote(r.RemoteAddr) {\n")],
+     "TestServicesAreServedToThisMachineOnly"),
+    ("L5", "the service list names each record's root zone",
+     [("services.go", "\t\t\tRootZone:  ZoneID(r.RootPubKey),\n", "\t\t\tRootZone:  ZoneID(r.ZonePubKey),\n")],
+     "TestServicesListOnlyActiveRecordsByDevice"),
 ]
 
 

@@ -17,7 +17,7 @@ Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and tran
 5. [Quick Start](#quick-start)
 6. [Binary Wire Format & Envelopes](#binary-wire-format--envelopes)
 7. [Resolution & Delegation Flow](#resolution--delegation-flow)
-8. [CLI Reference (30 Subcommands)](#cli-reference-30-subcommands)
+8. [CLI Reference (31 Subcommands)](#cli-reference-31-subcommands)
 9. [Preferred Port Registry](#preferred-port-registry)
 10. [Live Cross-Host Verification](#live-cross-host-verification)
 11. [Quality Gates, Coverage & Module Layout](#quality-gates-coverage--module-layout)
@@ -220,7 +220,7 @@ A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) t
 
 ![Multi-hop parent-to-child delegation tree and zone revocation blast radius](docs/assets/delegation.svg)
 
-## CLI Reference (30 Subcommands)
+## CLI Reference (31 Subcommands)
 
 ### Getting Started
 | Command | Purpose & Key Flags |
@@ -229,6 +229,7 @@ A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) t
 | `ipvp id [--key <f>] [--net-key <f>] [--json]` | Print this machine's `zone_id`, public key, `net_id` and local ports; `--json` prints one object for programs. It prints no secret: no private key, no net_key, no pairing URI. |
 | `ipvp doctor [--ctrl <a>] [--dns <a>] [--proxy <a>] [--metrics <a>] [--net-key <f>] [--state <f>]` | Check IPv6 loopback, the four ports, IPv4 multicast, net_key, state, and petnames; defaults come from `~/.ipvp/config`, exit 1 if a configured file is invalid. |
 | `ipvp up [--relay <host:port>]` | Run unified daemon (`node` + `dns-bridge` + `proxy` + `metrics`, optional relay link) reading `~/.ipvp/config`. |
+| `ipvp ls [--addr 127.0.0.1:7358] [--json]` | List the services the running node knows, grouped by device (the `root_zone`, the zone_id of the key that publishes them), from `GET /services`; `--json` prints that JSON. Revoked, expired and zone-revoked records are left out. |
 | `ipvp status [--addr 127.0.0.1:7358]` | Print live counters dashboard from `/status`. |
 | `ipvp version` / `ipvp help` | Print version/commit or grouped command summary. |
 
@@ -281,7 +282,7 @@ Optional unprivileged defaults: `7356-7370` and `7380`, plus the DNS bridge on `
 | Discovery | `mcast` | `7356` | `udp` | Dedicated IPv4 (`239.255.73.57`) / IPv6 (`ff02::7357`) multicast (avoids Linux bind clash with `:7357`) |
 | Control | `relay` | `7359` | `udp` | Blind WAN relay for nodes behind NAT (`node`/`up --relay`) |
 | Local | `dns` | `5354` | `udp` | Local strict `*.ipvp` DNS bridge |
-| Local | `metrics` | `7358` | `tcp` | Local `/status` (JSON) and `/metrics` (Prometheus) |
+| Local | `metrics` | `7358` | `tcp` | Local `/status` (JSON), `/metrics` (Prometheus) and `/services` (JSON, answered only to a loopback client whose `Host` is `localhost` or a loopback address: 403 otherwise, also when the listener is bound to a LAN address) |
 | Local | `proxy` | `7380` | `tcp` | Local HTTP / HTTPS `CONNECT` pinned proxy |
 | Service | `web`, `api`, `ws` | `7360–7362` | `tls-tcp` | Web UI, REST/JSON API, WebSocket stream |
 | Service | `mcp`, `auth`, `git` | `7363–7365` | `tls-tcp` | MCP agent endpoint, identity/token service, Git endpoint |
@@ -373,8 +374,9 @@ Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow 
 | `tls_pin.go`, `quic_pin.go`, `expose.go`, `relay.go`, `relay_client.go` | Constant-time Ed25519 pinning on TLS 1.3 TCP & native QUIC, Happy Eyeballs, `expose` admission, blind relay (`:7359`) and the node's relay membership |
 | `dns_bridge.go`, `proxy.go`, `resolver_install.go` | Strict `*.ipvp` DNS (`:5354`), pinned HTTP/`CONNECT` proxy (`:7380`), dry-run-first OS resolver config |
 | `hosts.go`, `config.go`, `ports.go`, `metrics.go`, `state.go`, `term.go` | Hot-reloading `PetnameStore`, `~/.ipvp/config`, port registry, `/status` & `/metrics`, persistence, ANSI helpers |
+| `services.go` | `GET /services` (loopback clients only) and `ipvp ls` |
 | `main.go`, `cmd_keys.go`, `cmd_net.go`, `cmd_expose.go`, `cmd_id.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy`/`expose` |
-| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `expose_test.go`, `dial_test.go`, `id_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `fuzz_test.go` | 89 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
+| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `expose_test.go`, `dial_test.go`, `id_test.go`, `services_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `fuzz_test.go` | 89 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
 
 ## Known Boundaries & Roadmap
 
@@ -389,6 +391,7 @@ Done in this cycle:
 - **`ipvp expose`**: a service that already runs on the machine is published behind a pinned endpoint. Measured on a laptop with the binaries of PR #28: a plain `python3 -m http.server` on `127.0.0.1:18080` answered through `ipvp up`'s proxy; an `openssl s_client` with ALPN `ipvp-expose/1` and a forged proof, and one without ALPN, got 0 bytes; the service logged 1 request, the one that was admitted. The record carries the default-route address of each family, so on that laptop 1 endpoint instead of 5 (Tailscale and OrbStack addresses stay out); a v0.8.1 proxy gets a 426 that says to upgrade. A failed pinned dial now names every endpoint and its error instead of the last one.
 - **Pinned dial results**: every TCP and QUIC dial attempt now reports exactly one result. Before, a dial won by its first endpoint left one goroutine running for good (20 dials left 20, so a long-running `ipvp up` proxy kept growing), and a QUIC dial whose context ended while attempts waited for their stagger slot never returned (`TestPinnedDialLeavesNoGoroutineBehind`, `TestQUICDialReturnsWhenTheContextEnds`).
 - **`ipvp id`**: prints this machine's zone_id, public key, net_id and ports, and with `--json` the same as one object for programs such as a desktop client, without any secret. Measured on a binary of the release commit after `ipvp init --private` in an empty home: 10 fields, 442 bytes, the same zone_id and net_id that `init` printed; `TestIDJSONTellsTheIdentityAndNoSecret` checks that neither the seed, the net_key nor the pairing link appear.
+- **`ipvp ls` and `GET /services`**: the services a node knows, grouped by the device that publishes them, for a desktop client and for headless use. Measured with `ipvp up` and `ipvp expose` of this branch in an empty home, metrics bound to `0.0.0.0`: `ipvp ls` listed `web.<zone>` under its device with its one endpoint; a request with `Host: rebind.example` got 403, and one from the laptop's LAN address got 403 on `/services` while `/status` answered 200.
 - **Release reports**: `release.yml` measures coverage, regenerates `coverage.svg` and builds `IPVP-vX.Y.Z-Technical-Report.pdf`; it stops instead of printing a default number when the measurement is missing, and refuses a tag that differs from `main.Version`. First exercised by v0.7.0 (5 assets plus `SHA256SUMS`, all checksums verified).
 
 Open:

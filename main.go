@@ -17,7 +17,7 @@ var (
 
 // commands maps each subcommand to its handler; help and version are handled in main.
 var commands = map[string]func([]string){
-	"id": cmdID, "keygen": cmdKeygen, "delegate": cmdDelegate, "inspect": cmdInspect, "node": cmdNode,
+	"id": cmdID, "ls": cmdLs, "keygen": cmdKeygen, "delegate": cmdDelegate, "inspect": cmdInspect, "node": cmdNode,
 	"serve-demo": cmdServeDemo, "expose": cmdExpose, "resolve": cmdResolve, "dial": cmdDial,
 	"dns-bridge": cmdDNSBridge, "proxy": cmdProxy, "revoke": cmdRevoke, "rotate": cmdRotate,
 	"install-resolver": cmdInstallResolver, "netkey": cmdNetKey, "up": cmdUp, "pair": cmdPair,
@@ -57,6 +57,7 @@ func usage() {
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "id")), "show this machine's zone_id, net_id and ports, no secrets [--json]")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "doctor")), "check IPv6, ports (7357/5354/7380), multicast, keys, and state")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "up")), "run unified daemon (node + dns-bridge + proxy + metrics)")
+	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "ls")), "list the services the running node knows, by device [--json] [--addr]")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "status")), "show live node dashboard from /status [--addr 127.0.0.1:7358]")
 	fmt.Println()
 	printSection("Services & network")
