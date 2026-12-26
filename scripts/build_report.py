@@ -2,7 +2,7 @@
 """Generate IPVP Technical Report PDF dynamically from repository state.
 
 Usage:
-  python3 scripts/build_report.py --out dist/IPVP-v0.8.1-Technical-Report.pdf
+  python3 scripts/build_report.py --out dist/IPVP-v0.9.0-Technical-Report.pdf
 """
 
 from __future__ import annotations
