@@ -17,7 +17,7 @@ Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and tran
 5. [Quick Start](#quick-start)
 6. [Binary Wire Format & Envelopes](#binary-wire-format--envelopes)
 7. [Resolution & Delegation Flow](#resolution--delegation-flow)
-8. [CLI Reference (29 Subcommands)](#cli-reference-29-subcommands)
+8. [CLI Reference (30 Subcommands)](#cli-reference-30-subcommands)
 9. [Preferred Port Registry](#preferred-port-registry)
 10. [Live Cross-Host Verification](#live-cross-host-verification)
 11. [Quality Gates, Coverage & Module Layout](#quality-gates-coverage--module-layout)
@@ -220,12 +220,13 @@ A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) t
 
 ![Multi-hop parent-to-child delegation tree and zone revocation blast radius](docs/assets/delegation.svg)
 
-## CLI Reference (29 Subcommands)
+## CLI Reference (30 Subcommands)
 
 ### Getting Started
 | Command | Purpose & Key Flags |
 |---|---|
 | `ipvp init [--dir ~/.ipvp] [--private] [--force]` | Bootstrap `root.key`, optional `mesh.netkey`, and `~/.ipvp/config` (`0600`). |
+| `ipvp id [--key <f>] [--net-key <f>] [--json]` | Print this machine's `zone_id`, public key, `net_id` and local ports; `--json` prints one object for programs. It prints no secret: no private key, no net_key, no pairing URI. |
 | `ipvp doctor [--ctrl <a>] [--dns <a>] [--proxy <a>] [--metrics <a>] [--net-key <f>] [--state <f>]` | Check IPv6 loopback, the four ports, IPv4 multicast, net_key, state, and petnames; defaults come from `~/.ipvp/config`, exit 1 if a configured file is invalid. |
 | `ipvp up [--relay <host:port>]` | Run unified daemon (`node` + `dns-bridge` + `proxy` + `metrics`, optional relay link) reading `~/.ipvp/config`. |
 | `ipvp status [--addr 127.0.0.1:7358]` | Print live counters dashboard from `/status`. |
@@ -372,8 +373,8 @@ Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow 
 | `tls_pin.go`, `quic_pin.go`, `expose.go`, `relay.go`, `relay_client.go` | Constant-time Ed25519 pinning on TLS 1.3 TCP & native QUIC, Happy Eyeballs, `expose` admission, blind relay (`:7359`) and the node's relay membership |
 | `dns_bridge.go`, `proxy.go`, `resolver_install.go` | Strict `*.ipvp` DNS (`:5354`), pinned HTTP/`CONNECT` proxy (`:7380`), dry-run-first OS resolver config |
 | `hosts.go`, `config.go`, `ports.go`, `metrics.go`, `state.go`, `term.go` | Hot-reloading `PetnameStore`, `~/.ipvp/config`, port registry, `/status` & `/metrics`, persistence, ANSI helpers |
-| `main.go`, `cmd_keys.go`, `cmd_net.go`, `cmd_expose.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy`/`expose` |
-| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `expose_test.go`, `dial_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `fuzz_test.go` | 87 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
+| `main.go`, `cmd_keys.go`, `cmd_net.go`, `cmd_expose.go`, `cmd_id.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy`/`expose` |
+| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `expose_test.go`, `dial_test.go`, `id_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `fuzz_test.go` | 87 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
 
 ## Known Boundaries & Roadmap
 
