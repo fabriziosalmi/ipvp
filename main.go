@@ -60,7 +60,7 @@ func usage() {
 	fmt.Println()
 	printSection("Services & network")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "serve-demo")), "serve a pinned TLS 1.3 or QUIC demo service [--proto tls-tcp|quic]")
-	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "expose")), "publish a local service through a pinned endpoint [--service --to 127.0.0.1:<port>]")
+	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "expose")), "publish a service of this machine [--service web --to 127.0.0.1:3000]")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "resolve")), "resolve a name or petname and verify its signature chain")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "dial")), "auto-dial (TCP/TLS 1.3 or QUIC) with mandatory Ed25519 pinning")
 	fmt.Printf("  %s %s\n", cBold(fmt.Sprintf("%-18s", "node")), "run a control-plane node [--mcast] [--mcast6] [--strict-token=false]")
