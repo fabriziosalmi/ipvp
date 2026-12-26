@@ -254,6 +254,7 @@ def main(argv):
 
     passed = 0
     for case in cases:
+        # speedup-ignore: SPD-IO-003 every case mutates the shared work tree: no batching, no parallel runs
         verdict, good = run_case(case)
         passed += good
         print(f"{case[0]:4} {case[1]}: {verdict}")
