@@ -17,7 +17,7 @@ Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and tran
 5. [Quick Start](#quick-start)
 6. [Binary Wire Format & Envelopes](#binary-wire-format--envelopes)
 7. [Resolution & Delegation Flow](#resolution--delegation-flow)
-8. [CLI Reference (28 Subcommands)](#cli-reference-28-subcommands)
+8. [CLI Reference (29 Subcommands)](#cli-reference-29-subcommands)
 9. [Preferred Port Registry](#preferred-port-registry)
 10. [Live Cross-Host Verification](#live-cross-host-verification)
 11. [Quality Gates, Coverage & Module Layout](#quality-gates-coverage--module-layout)
@@ -78,6 +78,7 @@ This section states what the code enforces today and what it does not. It has no
 | No reply is larger than the request from an unproven address (`--strict-token`, on by default) | `FIND_RECORD` and `FIND_NODE` require a stateless token bound to the caller IP; a PING shorter than the PONG is dropped; the resolver answers the challenge on its own, at the cost of one extra round trip per new address | `TestStrictTokenRepliesAreNoLargerThanRequests`, `TestStrictTokenIsOnByDefault`, `FuzzNodeDatagram` |
 | A hostile answer cannot steer the resolver | Referrals are literal unicast `ip:port` only (no DNS lookup), at most 8 per answer and 64 addresses per resolution; a record is kept only if its name hashes to the name asked | `TestReferralsAreLiteralAndBounded`, `FuzzResolverResponse` |
 | The relay is not an amplifier | Membership needs a cookie bound to source address and minute; no reply is larger than the packet that caused it; nothing is delivered back to the sender | `TestBlindRelayCapsGroupSize`, `FuzzRelayPacket` |
+| Only net_key holders reach an exposed service (`ipvp expose`) | The endpoint offers only ALPN `ipvp-expose/1`; right after the handshake the client sends `HMAC-SHA256(subkey(net_key), TLS exporter)`, so a proof read on one session opens no other; nothing is dialed upstream before the check; the upstream is a loopback `ip:port`; at most 128 connections at once, 10s to finish handshake and proof | `TestExposeRefusesClientsWithoutTheNetKey`, `TestExposeCapsConcurrentConnections`, `TestExposeUpstreamMustBeLoopback` |
 
 Fuzzing: the 11 targets in `fuzz_test.go` ran 45s each with 4 workers on darwin/arm64 on the code of this commit, 2.2M to 3.1M executions per target (30.6M in all), 0 failures. Their seeds also run as ordinary tests in CI. With the short-PING check removed, `FuzzNodeDatagram` found the 10-byte request that gets a 20-byte reply in about 1s. Run one with `go test -run '^$' -fuzz '^FuzzServiceRecord$' -fuzztime 60s .`
 
@@ -86,6 +87,7 @@ Fuzzing: the 11 targets in `fuzz_test.go` ran 45s each with 4 workers on darwin/
 - **The pairing URI is the network.** Whoever holds `net_key` is a full member: it reads every control datagram and can inject any of them. There are no per-member keys; removing a member means a new `net_key` on every node (`netkey`, then `pair` everywhere).
 - **Replay across a restart or across nodes.** The replay cache is in memory and per node: a node that restarts opens again, once, a datagram it had opened in the last 60s, and a datagram captured on its way to one node can be replayed once to another node of the same network. Replayed STOREs are no-ops (equal `seq`); a replayed PING is answered with a PONG of the same size; a replayed `FIND_RECORD` that carries a token is answered only to the address the token was issued to, and one without a token gets a challenge.
 - **Amplification with `--strict-token=false`.** Turning the token off makes a `FIND_RECORD` from any source get the record: measured with the v0.7.2 binary, where off was the default, a 42-byte query got 255 bytes back and a 78-byte sealed one 291, for a record with one endpoint; answers can reach the 1200-byte cap. With the token on, the same queries get a 26-byte challenge (62 bytes sealed). A `~/.ipvp/config` written by an older `ipvp init` says `strict_token = false` and keeps the token off; `ipvp doctor` warns about it.
+- **`ipvp expose`.** Admission is by network, not by member: every holder of the net_key reaches the service, and the service sees connections from `127.0.0.1`. With `--public` anyone who resolves the name reaches it. Clients without this change (v0.8.1 and older) do not send the proof: they get an HTTP 426 that says to upgrade, measured through a v0.8.1 proxy, and never reach the service. The endpoint relays bytes: an HTTP service sees `Host: <service>.<zone_id>`, which a dev server that checks `Host` may reject.
 - **Traffic analysis.** Sizes, timing and peer addresses are visible to an on-path observer. A relay operator sees which addresses share a group token. In an open network the lookup key is `SHA-256(name)`, so a known `zone_id` lets anyone test guessed names.
 - **Cache pressure in an open network.** Anyone can fill the 4096-entry record cache and the 1024-entry zone revocation table with records for their own zones; new entries are then refused (roadmap item 3).
 - **Root key loss or theft.** The `zone_id` is the key: there is no recovery and no revocation above the root. A compromised child zone is cut by its parent with a `ZoneRevocation`, which spreads by gossip only; a node that never receives it serves the child until its delegation expires (at most 24h).
@@ -143,6 +145,11 @@ ipvp status
 
 # 6. Pair another device offline: scan the QR code, or import the URI there with ipvp pair
 ipvp qr --net-key ~/.ipvp/mesh.netkey
+
+# 7. Publish a service that already runs here (a web app on 127.0.0.1:3000), then open it
+#    through the pinned proxy of ipvp up; only holders of the net_key can connect
+ipvp expose --service web --to 127.0.0.1:3000
+curl -x http://127.0.0.1:7380 http://web.<zone_id>.ipvp/
 ```
 
 ## Binary Wire Format & Envelopes
@@ -213,7 +220,7 @@ A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) t
 
 ![Multi-hop parent-to-child delegation tree and zone revocation blast radius](docs/assets/delegation.svg)
 
-## CLI Reference (28 Subcommands)
+## CLI Reference (29 Subcommands)
 
 ### Getting Started
 | Command | Purpose & Key Flags |
@@ -228,6 +235,7 @@ A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) t
 | Command | Purpose & Key Flags |
 |---|---|
 | `ipvp serve-demo --key <k> --service <lbl> [--proto tls-tcp\|quic] [--listen <ip:port>] [--mcast] [--net-key <f>]` | Serve a pinned demo endpoint (defaults to preferred port/proto). |
+| `ipvp expose --service <lbl> --to 127.0.0.1:<port> [--listen :0] [--endpoints <csv>] [--net-key <f> \| --public]` | Publish a service that already runs on this machine: a pinned TLS 1.3 endpoint with the zone key in front of a loopback `ip:port`. With a net_key only its holders connect; without one it starts only with `--public`. It publishes the default-route address of each family; `--endpoints` chooses others (a tailnet address, for instance). |
 | `ipvp resolve --name <svc.zone\|petname> [--mcast] [--peers <csv>] [--net-key <f>]` | Resolve and verify full Ed25519 signature & delegation chain. |
 | `ipvp dial --name <svc.zone\|petname> [--mcast] [--peers <csv>] [--net-key <f>]` | Auto-select TLS 1.3 TCP or QUIC with mandatory constant-time pinning. |
 | `ipvp node --ctrl :7357 [--mcast] [--mcast6] [--strict-token=false] [--state <f>] [--net-key <f>] [--relay <host:port>] [--metrics-addr 127.0.0.1:7358]` | Standalone UDP control-plane node with `/status` and `/metrics`. `--relay` (requires `--net-key`) joins a blind relay group. |
@@ -361,11 +369,11 @@ Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow 
 | `wire.go`, `records.go` | Fixed 10B header, TLV codec, opaque Ed25519 envelopes, `Delegation` & `ServiceRecord` verification |
 | `node.go`, `node_handlers.go`, `resolver.go`, `ratelimit.go` | UDP control plane, multicast (`%iface`), `CHALLENGE`, `PONG` nonce, grace window, per-IP token bucket |
 | `netkey.go`, `replay.go`, `zone_revoke.go`, `kbuckets.go`, `cache.go` | AES-256-GCM admission (`AAD="IPVP-NET-V1"`), replay cache, blind hashing, zone revocation, 256-bucket Kademlia, monotonic cache |
-| `tls_pin.go`, `quic_pin.go`, `relay.go`, `relay_client.go` | Constant-time Ed25519 pinning on TLS 1.3 TCP & native QUIC, Happy Eyeballs, blind relay (`:7359`) and the node's relay membership |
+| `tls_pin.go`, `quic_pin.go`, `expose.go`, `relay.go`, `relay_client.go` | Constant-time Ed25519 pinning on TLS 1.3 TCP & native QUIC, Happy Eyeballs, `expose` admission, blind relay (`:7359`) and the node's relay membership |
 | `dns_bridge.go`, `proxy.go`, `resolver_install.go` | Strict `*.ipvp` DNS (`:5354`), pinned HTTP/`CONNECT` proxy (`:7380`), dry-run-first OS resolver config |
 | `hosts.go`, `config.go`, `ports.go`, `metrics.go`, `state.go`, `term.go` | Hot-reloading `PetnameStore`, `~/.ipvp/config`, port registry, `/status` & `/metrics`, persistence, ANSI helpers |
-| `main.go`, `cmd_keys.go`, `cmd_net.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy` |
-| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `fuzz_test.go` | 74 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
+| `main.go`, `cmd_keys.go`, `cmd_net.go`, `cmd_expose.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy`/`expose` |
+| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `expose_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `fuzz_test.go` | 74 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
 
 ## Known Boundaries & Roadmap
 
@@ -377,6 +385,7 @@ Done in this cycle:
 - **Threat model and fuzzing**: the [Threat Model](#threat-model) section, 11 fuzz targets on every network decoder, and four fixes found while writing them: a PING on the multicast port no longer admits its sender or pushes the cache, resolver referrals are literal addresses and bounded, a PING shorter than its PONG is dropped, and `FIND_NODE` asks for the `--strict-token` token.
 - **Lab run of v0.7.2**: the multicast discovery handshake, the probe that answers a unicast PING, `serve-demo --mcast` and the relay over a Tailscale path, verified between two containers and a laptop (see [Live Cross-Host Verification](#live-cross-host-verification)).
 - **Replay cache and `--strict-token` by default**: a node answers each sealed datagram once, and `FIND_RECORD` and `FIND_NODE` from an unproven address get a 16-byte challenge unless `--strict-token=false`. Measured against real binaries on localhost: a 78-byte sealed `FIND_RECORD` sent three times got 3 answers (873 bytes) from v0.7.2 and 1 answer (a 62-byte challenge) now; a 42-byte open-network `FIND_RECORD` got 255 bytes from v0.7.2 and 26 now.
+- **`ipvp expose`**: a service that already runs on the machine is published behind a pinned endpoint. Measured on a laptop with the binaries of this commit: a plain `python3 -m http.server` on `127.0.0.1:18080` answered through `ipvp up`'s proxy; an `openssl s_client` with ALPN `ipvp-expose/1` and a forged proof, and one without ALPN, got 0 bytes; the service logged 1 request, the one that was admitted. The record carries the default-route address of each family, so on that laptop 1 endpoint instead of 5 (Tailscale and OrbStack addresses stay out); a v0.8.1 proxy gets a 426 that says to upgrade. A failed pinned dial now names every endpoint and its error instead of the last one.
 - **Release reports**: `release.yml` measures coverage, regenerates `coverage.svg` and builds `IPVP-vX.Y.Z-Technical-Report.pdf`; it stops instead of printing a default number when the measurement is missing, and refuses a tag that differs from `main.Version`. First exercised by v0.7.0 (5 assets plus `SHA256SUMS`, all checksums verified).
 
 Open:

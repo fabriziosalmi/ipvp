@@ -211,23 +211,7 @@ func cmdServeDemo(args []string) {
 		log.Fatal(err)
 	}
 	node.Store(env.Raw)
-
-	go func() {
-		t := time.NewTicker(time.Duration(max(5, int(*ttl)/2)) * time.Second)
-		defer t.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-t.C:
-				rec.Seq++
-				rec.IssuedAt = time.Now().Unix()
-				if e2, err := rec.Sign(priv); err == nil {
-					node.Store(e2.Raw)
-				}
-			}
-		}
-	}()
+	go keepRecordFresh(node, rec, priv, *ttl, stop)
 
 	if proto == ProtoQUIC {
 		qln, err := ListenQUICPinned(*listen, priv, fullName)
@@ -355,7 +339,8 @@ func cmdDial(args []string) {
 	if *mcast {
 		mc = *mcastAddr
 	}
-	rec, _, err := ResolveNameWithCipher(resolvedName, splitCSV(*peers), *timeout, mc, mustLoadNetCipher(*netKeyPath))
+	nc := mustLoadNetCipher(*netKeyPath)
+	rec, _, err := ResolveNameWithCipher(resolvedName, splitCSV(*peers), *timeout, mc, nc)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -387,6 +372,9 @@ func cmdDial(args []string) {
 		log.Fatal(err)
 	}
 	defer conn.Close()
+	if err := GreetExposed(conn, nc, *timeout); err != nil {
+		log.Fatal(err)
+	}
 
 	req := fmt.Sprintf("GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", *path, rec.FullName)
 	if _, err := io.WriteString(conn, req); err != nil {

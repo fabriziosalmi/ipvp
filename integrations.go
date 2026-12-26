@@ -325,7 +325,8 @@ func cmdMCPBridge(args []string) {
 	if *mcast {
 		mc = *mcastAddr
 	}
-	rec, _, err := ResolveNameWithCipher(pm.Expand(*name), splitCSV(*peers), *timeout, mc, mustLoadNetCipher(*netKeyPath))
+	nc := mustLoadNetCipher(*netKeyPath)
+	rec, _, err := ResolveNameWithCipher(pm.Expand(*name), splitCSV(*peers), *timeout, mc, nc)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -353,6 +354,9 @@ func cmdMCPBridge(args []string) {
 		log.Fatal(err)
 	}
 	defer conn.Close()
+	if err := GreetExposed(conn, nc, *timeout); err != nil {
+		log.Fatal(err)
+	}
 	go func() {
 		_, _ = io.Copy(conn, os.Stdin)
 		_ = conn.CloseWrite()

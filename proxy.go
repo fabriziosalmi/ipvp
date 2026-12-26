@@ -66,7 +66,17 @@ func extractTargetHost(r *http.Request) string {
 // (both plain HTTP forwarding and HTTPS CONNECT tunneling), resolves them via IPVP,
 // and enforces Happy Eyeballs dual-stack dialing with mandatory TLS 1.3 Ed25519 pubkey pinning.
 // Requests targeting non-.ipvp hosts are rejected with 403 (never an open proxy).
-func NewPinnedProxyHandler(resolver func(name string) (ServiceRecord, error), timeout time.Duration, stagger time.Duration) http.Handler {
+// With a net cipher it proves the net_key to `ipvp expose` endpoints.
+func NewPinnedProxyHandler(
+	resolver func(name string) (ServiceRecord, error),
+	timeout time.Duration,
+	stagger time.Duration,
+	netCipher ...*NetCipher,
+) http.Handler {
+	var nc *NetCipher
+	if len(netCipher) > 0 {
+		nc = netCipher[0]
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := extractTargetHost(r)
 		if !strings.HasSuffix(host, ".ipvp") {
@@ -82,6 +92,11 @@ func NewPinnedProxyHandler(resolver func(name string) (ServiceRecord, error), ti
 		conn, ep, err := HappyEyeballsDialPinned(rec.Endpoints, rec.TargetPubKey, timeout, stagger, rec.NextTargetPubKey)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("ipvp-proxy: pinned dial failed for %q: %v\n", rec.FullName, err), http.StatusBadGateway)
+			return
+		}
+		if err := GreetExposed(conn, nc, timeout); err != nil {
+			_ = conn.Close()
+			http.Error(w, fmt.Sprintf("ipvp-proxy: expose greeting failed for %q: %v\n", rec.FullName, err), http.StatusBadGateway)
 			return
 		}
 
@@ -175,7 +190,7 @@ func ServePinnedProxy(
 		expanded := petnames.Expand(name)
 		rec, _, err := ResolveNameWithCipher(expanded, peers, timeout, mcastAddr, nc)
 		return rec, err
-	}, timeout, 200*time.Millisecond)
+	}, timeout, 200*time.Millisecond, nc)
 
 	srv := &http.Server{
 		Handler:           handler,
