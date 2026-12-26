@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Break-tests: disable one fix at a time and require its regression test to fail.
+
+Each case rewrites one or more exact snippets of the source, runs the test (or the
+fuzz target) that guards the fix, and restores the file. A case passes only when the
+guarding test passed on the intact tree and fails on the mutated one.
+
+  python3 scripts/breaktest.py            # every case
+  python3 scripts/breaktest.py R1 S1      # only these
+  python3 scripts/breaktest.py --list
+
+Run it from the repository root on a clean work tree: it refuses to start otherwise,
+and checks at the end that every file is back as it was.
+"""
+
+import pathlib
+import subprocess
+import sys
+
+FUZZ_TIME = "30s"
+
+# (id, what is disabled, [(file, old, new), ...], test regex or "fuzz:<Target>")
+CASES = [
+    # v0.7.0 fixes
+    ("V1", "node withholds a record under a revoked zone",
+     [("cache.go", "\tif revoked, zrs := c.revokingEnvelopesLocked(e.Record); revoked {",
+       "\tif revoked, zrs := c.revokingEnvelopesLocked(e.Record); revoked && false {")],
+     "TestZoneRevocationEnforcedOnFindRecordPath"),
+    ("V2", "resolver honours zone revocations",
+     [("resolver.go", "\t\trs.considerZoneRevocation(raw)\n", "\n")],
+     "TestResolverRejectsRecordWhenAnyPeerHoldsZoneRevocation"),
+    ("V3", "zone revocations persist across a restart",
+     [("state.go", "\t\t\t_, _, _ = n.Cache.PutZoneRevocation(f.Val)\n", "\n")],
+     "TestZoneRevocationPersistsAcrossRestart"),
+    ("V4", "zone revocation table cap",
+     [("cache.go", "\tif !exists && len(c.zoneRevokes) >= maxZoneRevocations {", "\tif false {")],
+     "TestZoneRevocationTableIsBounded"),
+    ("V5", "multicast ANNOUNCE is handled",
+     [("node.go", "\t\tcase MsgAnnounce, MsgStore:\n\t\t\t// revoke", "\t\tcase 0xEE:\n\t\t\t// revoke")],
+     "TestMulticastAnnounceIsStored"),
+    ("V6", "PONG keeps the IPv6 zone",
+     [("node_handlers.go", "Port: pp, Zone: raddr.Zone}", "Port: pp}")],
+     "TestPongPreservesIPv6Zone"),
+    ("V7", "a STORE sender is probed, not admitted",
+     [("node_handlers.go", "\t_ = n.SendPing(raddr)\n}", "\tn.AddPeer(raddr)\n}")],
+     "TestStoreDoesNotAdmitUnverifiedSender"),
+    ("V8", "sequence high-water mark survives pruning",
+     [("cache.go", "\t\t\tdrop = force || now.Sub(expiredAt) > expiredRetention",
+       "\t\t\tdrop = true || expiredAt.IsZero()")],
+     "TestPruneKeepsSequenceHighWaterMark"),
+    ("V9", "relay membership needs a cookie",
+     [("relay.go", "\t\tif r.validCookie(gid, raddr, got, now) {",
+       "\t\tif r.validCookie(gid, raddr, got, now) || true {")],
+     "TestBlindRelayForwarding"),
+    ("V10", "relay group size cap",
+     [("relay.go", "(ok && len(g) >= maxRelayGroupSize) {\n\t\tr.pruneLocked",
+       "(ok && false) {\n\t\tr.pruneLocked")],
+     "TestBlindRelayCapsGroupSize"),
+    ("V11", "relay forwards only from members",
+     [("relay.go", "\tif !member || now.Sub(self.lastSeen) > relayClientTTL {\n\t\treturn nil, false\n\t}",
+       "\tif !member {\n\t\tself = relayPeer{addr: sender}\n\t}")],
+     "TestBlindRelayForwarding"),
+    ("V12", "name labels are validated",
+     [("records.go", "\tif !isValidName(r.FullName) {\n\t\treturn ServiceRecord{}",
+       "\tif r.FullName == \"\" {\n\t\treturn ServiceRecord{}")],
+     "TestServiceRecordNameLabelsValidated"),
+    ("V13", "an unspecified host is dialled on loopback",
+     [("node.go", "\t\treturn net.JoinHostPort(\"127.0.0.1\", port)", "\t\treturn net.JoinHostPort(host, port)")],
+     "TestLocalDialAddrReplacesUnspecifiedHost"),
+    ("V14", "gossip crosses the relay",
+     [("relay_client.go", "\tif n.RelayJoined() {\n\t\t_ = n.SendFrame(n.relay.addr, f)",
+       "\tif false {\n\t\t_ = n.SendFrame(n.relay.addr, f)")],
+     "TestRelayConnectsIsolatedNodes"),
+    ("V15", "a late relay joiner gets the cache",
+     [("node_handlers.go", "\t\tn.pushCacheViaRelay(time.Now(), false)\n", "\n")],
+     "TestRelayConnectsIsolatedNodes"),
+    ("V16", "tunnel deadline is idle-based",
+     [("proxy.go", "\t\t_ = srcConn.SetReadDeadline(time.Now().Add(idle))\n\t\tnr, err", "\t\tnr, err")],
+     "TestProxyTunnelIdleTimeoutNotLifetimeCap"),
+    ("V17", "tunnel deadline is not a lifetime cap",
+     [("proxy.go", "\tfor {\n\t\t_ = srcConn.SetReadDeadline(time.Now().Add(idle))",
+       "\t_ = srcConn.SetReadDeadline(time.Now().Add(idle))\n\tfor {")],
+     "TestProxyTunnelIdleTimeoutNotLifetimeCap"),
+    ("V18", "the relay needs a net key",
+     [("relay_client.go", "\tif n.NetCipher == nil {\n\t\treturn errors.New",
+       "\tif n.NetCipher == nil && false {\n\t\treturn errors.New")],
+     "TestEnableRelayRequiresNetKey"),
+    # public-surface review
+    ("P1", "doctor checks the net_key from the config",
+     [("dx.go", "fs.String(\"net-key\", cfg.NetKey, \"net_key file to validate\")",
+       "fs.String(\"net-key\", \"\", \"net_key file to validate\")")],
+     "TestDoctorReadsConfigWrittenByInit"),
+    ("P2", "doctor checks the state file from the config",
+     [("dx.go", "fs.String(\"state\", cfg.State, \"state file to validate\")",
+       "fs.String(\"state\", \"\", \"state file to validate\")")],
+     "TestDoctorReadsConfigWrittenByInit"),
+    ("P3", "serve-demo --mcast binds every interface by default",
+     [("config.go", "\tif mcast && !explicit {", "\tif false {")],
+     "TestServeDemoCtrlAddrWithMulticast"),
+    ("P4", "an explicit serve-demo --ctrl wins over --mcast",
+     [("config.go", "\tif mcast && !explicit {", "\tif mcast {")],
+     "TestServeDemoCtrlAddrWithMulticast"),
+    # threat-model review
+    ("T1", "a multicast PING gets a probe, not admission",
+     [("node.go", "\t\t\t\tn.probePeer(peerAddr)", "\t\t\t\tn.AddPeer(peerAddr)")],
+     "TestMulticastPingIsAnsweredByOneProbeOnly"),
+    ("T2", "a verified PONG carries the cache to the new peer",
+     [("node_handlers.go", "\t\t\t\tn.pushCacheTo(peer)\n", "\n")],
+     "TestMulticastDiscoveryIsMutualAfterPong"),
+    ("T3", "referrals are literal addresses, never DNS names",
+     [("resolver.go", "\tap, err := netip.ParseAddrPort(string(b))",
+       ("\tif ua, rerr := net.ResolveUDPAddr(\"udp\", string(b)); rerr == nil {\n\t\treturn ua, true\n\t}\n"
+        "\tap, err := netip.ParseAddrPort(string(b))"))],
+     "TestReferralsAreLiteralAndBounded"),
+    ("T4", "at most 8 referrals per answer",
+     [("resolver.go", "\t\t\tif referrals >= maxReferralsPerResp {", "\t\t\tif false {")],
+     "TestReferralsAreLiteralAndBounded"),
+    ("T5", "at most 64 addresses per resolution",
+     [("resolver.go", " || len(rs.visited)+len(rs.queue) >= maxResolvePeers {", " {")],
+     "TestReferralsAreLiteralAndBounded"),
+    ("T6", "a PING shorter than its PONG is dropped",
+     [("node_handlers.go", "\tif len(f.Payload) < 10 {\n\t\treturn\n\t}\n\t// Reply with PONG",
+       "\t// Reply with PONG"),
+      ("node_handlers.go", "MakePongFrame(n.CtrlPort(), f.Payload[:8])", "MakePongFrame(n.CtrlPort(), f.Payload)")],
+     "TestStrictTokenRepliesAreNoLargerThanRequests"),
+    ("T7", "FIND_NODE needs a token under --strict-token",
+     [("node_handlers.go",
+       "\tif n.RequireToken && !n.checkChallengeToken(f.Payload, raddr, time.Now()) {\n\t\treturn\n\t}\n\tvar target",
+       "\tvar target")],
+     "TestStrictTokenRepliesAreNoLargerThanRequests"),
+    ("T8", "the fuzzer alone finds the short PING",
+     [("node_handlers.go", "\tif len(f.Payload) < 10 {\n\t\treturn\n\t}\n\t// Reply with PONG",
+       "\t// Reply with PONG"),
+      ("node_handlers.go", "MakePongFrame(n.CtrlPort(), f.Payload[:8])", "MakePongFrame(n.CtrlPort(), f.Payload)")],
+     "fuzz:FuzzNodeDatagram"),
+    # replay cache and token default
+    ("R1", "the replay check",
+     [("node.go", "switch n.replay.check(raw[:NetNonceSize], now) {", "switch replayFresh {")],
+     "TestNodeAnswersASealedDatagramOnce"),
+    ("R2", "replay generations rotate every 120s, not 60s",
+     [("replay.go", "replayRotation = 2 * NetMaxSkewSec * time.Second",
+       "replayRotation = NetMaxSkewSec * time.Second")],
+     "TestReplayCacheKeepsEveryNonceAsLongAsItCanOpen"),
+    ("R3", "a full replay cache refuses",
+     [("replay.go", "\tif len(c.cur)+len(c.prev) >= maxReplayNonces {\n\t\treturn replayFull\n\t}\n", "")],
+     "TestReplayCacheFailsClosedWhenFull"),
+    ("R4", "replays are kept out of net_dropped",
+     [("node.go", "\t\tn.stats.replaysDropped.Add(1)\n",
+       "\t\tn.stats.replaysDropped.Add(1)\n\t\tn.stats.netDropped.Add(1)\n")],
+     "TestNodeAnswersASealedDatagramOnce"),
+    ("R5", "--strict-token is on by default",
+     [("node.go", "defaultStrictToken = true", "defaultStrictToken = false")],
+     "TestStrictTokenIsOnByDefault"),
+    ("R6", "doctor warns when strict_token is off",
+     [("dx.go", "\tif cfg.StrictToken {\n\t\tfmt.Printf(\"%s strict_token:  on",
+       "\tif true {\n\t\tfmt.Printf(\"%s strict_token:  on")],
+     "TestDoctorWarnsWhenStrictTokenIsOff"),
+    ("R7", "rotation keeps the live generation",
+     [("replay.go", "if age >= 2*replayRotation {", "if age >= replayRotation {")],
+     "TestReplayCacheKeepsEveryNonceAsLongAsItCanOpen"),
+    # ipvp status
+    ("S1", "ipvp status prints the replay counters",
+     [("config.go", ("\tfmt.Printf(\"  %s replays_dropped=%d replay_cache_full=%d\\n\",\n"
+                     "\t\tcBold(\"replay:    \"), s.ReplaysDropped, s.ReplayCacheFull)\n"), "")],
+     "TestStatusShowsReplayCounters"),
+]
+
+
+def go_test(target):
+    """Run the guarding test or fuzz target; return (failed, output)."""
+    if target.startswith("fuzz:"):
+        name = target[len("fuzz:"):]
+        cmd = ["go", "test", "-count=1", "-run", "^$", "-fuzz", f"^{name}$", "-fuzztime", FUZZ_TIME, "."]
+    else:
+        cmd = ["go", "test", "-count=1", "-run", f"^({target})$", "."]
+    r = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=600)
+    out = r.stdout + r.stderr
+    return r.returncode != 0 and "--- FAIL" in out, out
+
+
+def fuzz_files():
+    root = pathlib.Path("testdata/fuzz")
+    return {p for p in root.rglob("*") if p.is_file()} if root.exists() else set()
+
+
+def drop_new_fuzz_inputs(before):
+    for p in fuzz_files() - before:
+        p.unlink()
+    for d in sorted(pathlib.Path("testdata").rglob("*"), reverse=True) if pathlib.Path("testdata").exists() else []:
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
+    if pathlib.Path("testdata").exists() and not any(pathlib.Path("testdata").iterdir()):
+        pathlib.Path("testdata").rmdir()
+
+
+def first_failure(out):
+    """The first assertion message, or the panic, so a wrong reason is visible."""
+    for line in out.splitlines():
+        s = line.strip()
+        if s.startswith("panic:") or "_test.go:" in s:
+            return s[:150]
+    return "(no assertion line)"
+
+
+def run_case(case):
+    _, _, edits, target = case
+    originals = {}
+    for f, old, new in edits:
+        p = pathlib.Path(f)
+        if f not in originals:
+            originals[f] = p.read_text()
+        src = p.read_text()
+        if src.count(old) != 1:
+            for g, s in originals.items():
+                pathlib.Path(g).write_text(s)
+            return f"PATCH NOT APPLICABLE in {f} ({src.count(old)} matches)", False
+        p.write_text(src.replace(old, new, 1))
+    before = fuzz_files()
+    try:
+        failed, out = go_test(target)
+    finally:
+        for f, s in originals.items():
+            pathlib.Path(f).write_text(s)
+        drop_new_fuzz_inputs(before)
+    if "build failed" in out or "[setup failed]" in out:
+        return "MUTATION DOES NOT COMPILE", False
+    if failed:
+        return "fails as required: " + first_failure(out), True
+    return "STILL PASSES (weak test)", False
+
+
+def main(argv):
+    if "--list" in argv:
+        for cid, what, _, target in CASES:
+            print(f"{cid:4} {what}  [{target}]")
+        return 0
+    wanted = set(argv)
+    cases = [c for c in CASES if not wanted or c[0] in wanted]
+    unknown = wanted - {c[0] for c in CASES}
+    if unknown:
+        print(f"unknown case ids: {sorted(unknown)}")
+        return 2
+    if subprocess.run(["git", "diff", "--quiet"], check=False).returncode != 0:
+        print("work tree has changes: commit or stash them first")
+        return 2
+
+    # Fuzz targets run here on their seeds only, as in an ordinary `go test`.
+    tests = sorted({c[3].removeprefix("fuzz:") for c in cases})
+    failed, out = go_test("|".join(tests))
+    if failed or "\nok " not in "\n" + out:
+        print("the guarding tests do not pass on the intact tree:\n" + out[-2000:])
+        return 1
+    print(f"baseline: {len(tests)} guarding tests pass on the intact tree")
+
+    passed = 0
+    for case in cases:
+        # speedup-ignore: SPD-IO-003 every case mutates the shared work tree: no batching, no parallel runs
+        verdict, good = run_case(case)
+        passed += good
+        print(f"{case[0]:4} {case[1]}: {verdict}")
+
+    if subprocess.run(["git", "diff", "--quiet"], check=False).returncode != 0:
+        print("WORK TREE NOT RESTORED: inspect git diff")
+        return 1
+    print(f"{passed}/{len(cases)} break-tests failed as required; work tree restored")
+    return 0 if passed == len(cases) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
