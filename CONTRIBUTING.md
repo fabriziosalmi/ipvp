@@ -20,6 +20,8 @@ go test -race -count=1 -cover ./...
 
 All security-sensitive changes (wire parsing, cryptography, delegation, revocation, pinning, net-key admission) must include negative break-tests verifying that invalid or tampered inputs are rejected.
 
+Record each fix in `scripts/breaktest.py`: the snippet that disables it and the test that must then fail. `python3 scripts/breaktest.py` runs every case on a clean work tree and restores it; `python3 scripts/breaktest.py --list` shows them.
+
 ## Commit Conventions
 
 Use Conventional Commits with an optional scope:
