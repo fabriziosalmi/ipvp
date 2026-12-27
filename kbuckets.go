@@ -196,6 +196,15 @@ func (rt *RoutingTable) Sweep(now time.Time) (ping, dropped []*net.UDPAddr) {
 	return ping, dropped
 }
 
+// Quiet reports whether addr is worth a PING: not in the table, or not seen for
+// peerRefreshAfter (never, for a seed or a peer read from the state file).
+func (rt *RoutingTable) Quiet(addr *net.UDPAddr, now time.Time) bool {
+	rt.mu.RLock()
+	defer rt.mu.RUnlock()
+	pi, ok := rt.info[addr.String()]
+	return !ok || pi.seen.IsZero() || now.Sub(pi.seen) > peerRefreshAfter
+}
+
 // Live counts the entries seen within peerDeadAfter of now.
 func (rt *RoutingTable) Live(now time.Time) int {
 	rt.mu.RLock()

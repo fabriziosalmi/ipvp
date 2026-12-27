@@ -287,6 +287,12 @@ CASES = [
      [("kbuckets.go", "\t\t\tif pi.seen.IsZero() || now.Sub(pi.seen) > peerRefreshAfter {\n\t\t\t\tping = append(ping, a)",
        "\t\t\tif false {\n\t\t\t\tping = append(ping, a)")],
      "TestPeerLivenessN5TheSweepPingsOnlyQuietPeers"),
+    ("K11", "a known peer that went quiet is probed again when it speaks",
+     [("node_handlers.go", "|| !n.rt.Quiet(raddr, time.Now()) {", "|| n.rt.Contains(raddr) {")],
+     "TestPeerLivenessN6AQuietKnownPeerIsProbedWhenItSpeaks"),
+    ("K12", "Serve PINGs the loaded peers at once",
+     [("node_handlers.go", "\tn.sweepPeers(time.Now())\n\tgo func() {", "\tgo func() {")],
+     "TestPeerLivenessN7ServePingsLoadedPeersAtStart"),
 ]
 
 

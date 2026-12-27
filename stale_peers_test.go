@@ -420,3 +420,64 @@ func TestPeerLivenessN5TheSweepPingsOnlyQuietPeers(t *testing.T) {
 		t.Fatalf("sweep pinged %v and dropped %v; want the quiet and the never-seen peer, nothing dropped", names, dropped)
 	}
 }
+
+// N6: a known peer that has not answered lately is probed again when it sends something,
+// so a peer read from the state file is live again as soon as it beacons.
+func TestPeerLivenessN6AQuietKnownPeerIsProbedWhenItSpeaks(t *testing.T) {
+	up, ex, stopUp, stopEx := admitted(t)
+	defer close(stopUp)
+	defer up.Close()
+	defer close(stopEx)
+	defer ex.Close()
+	exAddr := ex.Conn.LocalAddr().(*net.UDPAddr)
+	state := filepath.Join(t.TempDir(), "state.bin")
+	if err := up.SaveState(state); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := NewNode("127.0.0.1:0", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close()
+	if _, _, err := fresh.LoadState(state); err != nil {
+		t.Fatal(err)
+	}
+	fresh.probePeer(exAddr) // what a multicast beacon or a STORE from exAddr leads to
+	buf := make([]byte, 2048)
+	_ = fresh.Conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, raddr, err := fresh.Conn.ReadFromUDP(buf)
+	if err != nil {
+		t.Fatalf("no PONG: the quiet known peer was not probed (%v)", err)
+	}
+	fresh.handleDatagram(buf[:n], raddr)
+	if fresh.LivePeers(time.Now()) != 1 {
+		t.Fatal("the quiet known peer is not live after its PONG")
+	}
+}
+
+// N7: Serve PINGs the peers read from the state file at once, not 30 s later.
+func TestPeerLivenessN7ServePingsLoadedPeersAtStart(t *testing.T) {
+	up, ex, stopUp, stopEx := admitted(t)
+	defer close(stopUp)
+	defer up.Close()
+	defer close(stopEx)
+	defer ex.Close()
+	state := filepath.Join(t.TempDir(), "state.bin")
+	if err := up.SaveState(state); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := NewNode("127.0.0.1:0", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close()
+	if _, _, err := fresh.LoadState(state); err != nil {
+		t.Fatal(err)
+	}
+	stop := make(chan struct{})
+	defer close(stop)
+	go fresh.Serve(stop)
+	waitFor(t, "the loaded peer to be live without any PING from the test", func() bool {
+		return fresh.LivePeers(time.Now()) == 1
+	})
+}

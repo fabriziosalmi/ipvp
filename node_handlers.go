@@ -9,6 +9,8 @@ import (
 )
 
 func (n *Node) Serve(stop <-chan struct{}) {
+	// PING the seeds and the peers read from the state file now, not at the first tick.
+	n.sweepPeers(time.Now())
 	go func() {
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -173,11 +175,12 @@ func (n *Node) handleStore(f Frame, raddr *net.UDPAddr, now time.Time) {
 	n.gossip(f.Payload, raddr)
 }
 
-// probePeer starts the PING/PONG reachability proof for an unknown sender. A valid signed
+// probePeer starts the PING/PONG reachability proof for an unknown sender, or a known one
+// not seen for peerRefreshAfter. A valid signed
 // envelope says nothing about the UDP source address, which is trivially spoofed, so the
 // sender enters the routing table only once it answers with the PING nonce.
 func (n *Node) probePeer(raddr *net.UDPAddr) {
-	if raddr == nil || n.isRelay(raddr) || n.rt.Contains(raddr) {
+	if raddr == nil || n.isRelay(raddr) || !n.rt.Quiet(raddr, time.Now()) {
 		return
 	}
 	_ = n.SendPing(raddr)
