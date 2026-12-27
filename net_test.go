@@ -344,9 +344,11 @@ func TestStatePersistenceReloadAndTamperSkip(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer n2.Close()
+	// n1's only peer is its seed, which never answered: seeds come back from the
+	// configuration and are not written to the state file.
 	recs, peers, err := n2.LoadState(stateFile)
-	if err != nil || recs != 1 || peers != 1 {
-		t.Fatalf("expected (1,1,nil), got (%d,%d,%v)", recs, peers, err)
+	if err != nil || recs != 1 || peers != 0 {
+		t.Fatalf("expected (1,0,nil), got (%d,%d,%v)", recs, peers, err)
 	}
 	if got, _, ok := n2.Cache.Get(fullName, time.Now()); !ok || got.Seq != 7 {
 		t.Fatalf("persisted record missing or wrong seq: ok=%v seq=%d", ok, got.Seq)

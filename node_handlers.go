@@ -18,6 +18,7 @@ func (n *Node) Serve(stop <-chan struct{}) {
 				return
 			case now := <-t.C:
 				n.Cache.Prune(now)
+				n.sweepPeers(now)
 			}
 		}
 	}()
@@ -121,7 +122,7 @@ func (n *Node) handlePong(f Frame, raddr *net.UDPAddr, now time.Time) {
 		}
 		if pp := int(binary.BigEndian.Uint16(f.Payload[8:10])); pp > 0 {
 			peer := &net.UDPAddr{IP: raddr.IP, Port: pp, Zone: raddr.Zone}
-			if n.addPeerTracked(peer) {
+			if n.markSeen(peer, now) {
 				// The peer echoed a nonce we sent it, so it is reachable and asked for nothing:
 				// this is the only point where a new peer receives our cache.
 				log.Printf("[ipvp-node %s] admitted peer %s (PONG verified)", n.Addr(), peer)
