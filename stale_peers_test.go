@@ -5,6 +5,7 @@ package main
 // N1-N5 cover the rest of the design: seeds, refresh, loaded peers, the count, the PINGs.
 
 import (
+	"crypto/ed25519"
 	"encoding/binary"
 	"math/rand/v2"
 	"net"
@@ -270,8 +271,24 @@ func TestStalePeersM5ANewDeviceGetsPublishedRecordsPastDeadAddresses(t *testing.
 			waitFor(t, "B's PONG", func() bool { return a.stats.pongsAccepted.Load() > before })
 			admitted := a.rt.Contains(bAddr)
 
-			pub, priv := genKey(t)
-			name := "m5." + ZoneID(pub)
+			// In the stale case, pick a record whose key does not put B among the 6 closest
+			// by distance alone: only live-first ordering can then bring B in.
+			var pub ed25519.PublicKey
+			var priv ed25519.PrivateKey
+			var name string
+			for {
+				pub, priv = genKey(t)
+				name = "m5." + ZoneID(pub)
+				target := a.Cache.keyFor(name)
+				all := a.rt.All()
+				sort.Slice(all, func(i, j int) bool {
+					return XORLess(XORDistance(target, PeerID(all[i])), XORDistance(target, PeerID(all[j])))
+				})
+				rank := slices.IndexFunc(all, func(p *net.UDPAddr) bool { return p.String() == bAddr.String() })
+				if !tc.stale || rank >= 6 {
+					break
+				}
+			}
 			rec := ServiceRecord{
 				ZonePubKey: pub, RootPubKey: pub, FullName: name, Proto: ProtoTLSTCP,
 				Seq: 1, TTL: 600, IssuedAt: time.Now().Unix(), TargetPubKey: pub,
