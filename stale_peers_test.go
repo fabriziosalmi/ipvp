@@ -186,12 +186,12 @@ func TestStalePeersM3AFullBucketMakesRoomOnlyForALivePeer(t *testing.T) {
 	}
 }
 
-// M4: expose restarts on one Mac, each adding 127.0.0.1:p and 192.168.0.106:p, with the
+// M4: expose restarts on one Mac, each adding 127.0.0.1:p and a LAN address 192.0.2.106:p, with the
 // sweep running. Measured before this change: bucket 255 full after a median of 20 restarts
 // and 28% of new peers refused after 20, 82% after 80.
 func TestStalePeersM4RestartsNoLongerCrowdOutNewPeers(t *testing.T) {
 	const trials = 1000
-	lan := net.IPv4(192, 168, 0, 106)
+	lan := net.IPv4(192, 0, 2, 106)
 	for _, every := range []time.Duration{3 * time.Minute, 10 * time.Second} {
 		worst := 0.0
 		for trial := 0; trial < trials; trial++ {
