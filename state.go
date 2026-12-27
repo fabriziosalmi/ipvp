@@ -25,7 +25,7 @@ func (n *Node) SaveState(path string) error {
 	}
 	envs := n.Cache.AllForPersistence()
 	zrevs := n.Cache.AllZoneRevocations()
-	peers := n.Peers()
+	peers := n.rt.Persistable(time.Now())
 	fields := make([]tlvField, 0, len(envs)+len(zrevs)+len(peers))
 	// Zone revocations first, so that on reload records under revoked zones are refused.
 	for _, raw := range zrevs {

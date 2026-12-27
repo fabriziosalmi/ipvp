@@ -9,6 +9,8 @@ import (
 )
 
 func (n *Node) Serve(stop <-chan struct{}) {
+	// PING the seeds and the peers read from the state file now, not at the first tick.
+	n.sweepPeers(time.Now())
 	go func() {
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -18,6 +20,7 @@ func (n *Node) Serve(stop <-chan struct{}) {
 				return
 			case now := <-t.C:
 				n.Cache.Prune(now)
+				n.sweepPeers(now)
 			}
 		}
 	}()
@@ -121,7 +124,7 @@ func (n *Node) handlePong(f Frame, raddr *net.UDPAddr, now time.Time) {
 		}
 		if pp := int(binary.BigEndian.Uint16(f.Payload[8:10])); pp > 0 {
 			peer := &net.UDPAddr{IP: raddr.IP, Port: pp, Zone: raddr.Zone}
-			if n.addPeerTracked(peer) {
+			if n.markSeen(peer, now) {
 				// The peer echoed a nonce we sent it, so it is reachable and asked for nothing:
 				// this is the only point where a new peer receives our cache.
 				log.Printf("[ipvp-node %s] admitted peer %s (PONG verified)", n.Addr(), peer)
@@ -172,11 +175,12 @@ func (n *Node) handleStore(f Frame, raddr *net.UDPAddr, now time.Time) {
 	n.gossip(f.Payload, raddr)
 }
 
-// probePeer starts the PING/PONG reachability proof for an unknown sender. A valid signed
+// probePeer starts the PING/PONG reachability proof for an unknown sender, or a known one
+// not seen for peerRefreshAfter. A valid signed
 // envelope says nothing about the UDP source address, which is trivially spoofed, so the
 // sender enters the routing table only once it answers with the PING nonce.
 func (n *Node) probePeer(raddr *net.UDPAddr) {
-	if raddr == nil || n.isRelay(raddr) || n.rt.Contains(raddr) {
+	if raddr == nil || n.isRelay(raddr) || !n.rt.Quiet(raddr, time.Now()) {
 		return
 	}
 	_ = n.SendPing(raddr)

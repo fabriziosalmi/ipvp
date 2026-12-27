@@ -58,7 +58,7 @@ func (n *Node) Stats() NodeStats {
 	}
 	return NodeStats{
 		UptimeSeconds:     int64(now.Sub(n.stats.startedAt).Seconds()),
-		Peers:             len(n.Peers()),
+		Peers:             n.LivePeers(now),
 		CacheActive:       len(n.Cache.AllActive(now)),
 		PacketsIn:         n.stats.packetsIn.Load(),
 		PacketsOut:        n.stats.packetsOut.Load(),
@@ -96,7 +96,7 @@ func (n *Node) ServeMetrics(listenAddr string, stop <-chan struct{}) error {
 			val              uint64
 		}{
 			{"ipvp_uptime_seconds", "gauge", "Seconds since the node started.", uint64(max(s.UptimeSeconds, 0))},
-			{"ipvp_peers", "gauge", "Verified peers in the routing table.", uint64(s.Peers)},
+			{"ipvp_peers", "gauge", "Peers that answered a PING in the last 2 minutes.", uint64(s.Peers)},
 			{"ipvp_cache_active", "gauge", "Active (non-expired, non-revoked) cached records.", uint64(s.CacheActive)},
 			{"ipvp_relay_joined", "gauge", "1 when the blind relay confirmed our registration.", s.RelayJoined},
 			{"ipvp_packets_in_total", "counter", "Valid control frames received.", s.PacketsIn},

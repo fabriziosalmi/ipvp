@@ -35,7 +35,7 @@ type servicesReport struct {
 // nor expired, nor cut by a zone revocation. Sorted by device (root zone), then name.
 func (n *Node) Services(now time.Time) servicesReport {
 	recs := n.Cache.ActiveRecords(now)
-	out := servicesReport{Peers: len(n.Peers()), Services: make([]serviceView, 0, len(recs))}
+	out := servicesReport{Peers: n.LivePeers(now), Services: make([]serviceView, 0, len(recs))}
 	for _, r := range recs {
 		eps := make([]string, 0, len(r.Endpoints))
 		for _, e := range r.Endpoints {
