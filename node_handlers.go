@@ -113,6 +113,15 @@ func (n *Node) handlePing(f Frame, raddr *net.UDPAddr) {
 	if n.isRelay(raddr) {
 		// A member just joined the relay group: bring it up to date.
 		n.pushCacheViaRelay(time.Now(), false)
+		return
+	}
+	// Under a net_key the PING opened under it and passed the replay cache, so its sender
+	// holds the key: PING it in turn. Once it answers it is admitted and gets our cache,
+	// so a node that knows us only as a configured peer (no multicast between us) learns
+	// our records as LAN neighbours do. Without a net_key a PING proves nothing, and a PING
+	// back would double what a forged one gets.
+	if n.NetCipher != nil {
+		n.probePeer(raddr)
 	}
 }
 
