@@ -244,26 +244,35 @@ func TestCoreCoverageEdges(t *testing.T) {
 		t.Fatal("expected n2 to receive announced record")
 	}
 
-	// 7. Live ServeDNSBridge UDP query round-trip
+	// 7. Live ServeDNSBridge UDP query round-trip, on a port of its own: a bridge
+	// that cannot bind must fail the test, not leave the query to another process.
+	dnsAddr := freeUDPPort(t)
 	dnsStop := make(chan struct{})
 	dnsDone := make(chan error, 1)
 	go func() {
-		dnsDone <- ServeDNSBridge("127.0.0.1:15353", []string{n2.Addr()}, "", hf, time.Second, dnsStop)
+		dnsDone <- ServeDNSBridge(dnsAddr, []string{n2.Addr()}, "", hf, time.Second, dnsStop)
 	}()
-	time.Sleep(100 * time.Millisecond)
-	c, err := net.DialTimeout("udp", "127.0.0.1:15353", time.Second)
-	if err == nil {
-		_ = c.SetDeadline(time.Now().Add(time.Second))
-		_, _ = c.Write(makeDNSQueryPkt("ann."+ZoneID(pub)+".ipvp", dnsTypeA))
-		buf := make([]byte, 512)
-		nr, rerr := c.Read(buf)
-		_ = c.Close()
-		if rerr != nil || nr < 12 || (buf[3]&0x0f) != 0 {
-			t.Fatalf("live DNS bridge query failed: nr=%d err=%v", nr, rerr)
-		}
+	select {
+	case err := <-dnsDone:
+		t.Fatalf("DNS bridge on %s stopped before the query: %v", dnsAddr, err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	c, err := net.DialTimeout("udp", dnsAddr, time.Second)
+	if err != nil {
+		t.Fatalf("dial DNS bridge %s: %v", dnsAddr, err)
+	}
+	_ = c.SetDeadline(time.Now().Add(time.Second))
+	_, _ = c.Write(makeDNSQueryPkt("ann."+ZoneID(pub)+".ipvp", dnsTypeA))
+	buf := make([]byte, 512)
+	nr, rerr := c.Read(buf)
+	_ = c.Close()
+	if rerr != nil || nr < 12 || (buf[3]&0x0f) != 0 {
+		t.Fatalf("live DNS bridge query failed: nr=%d err=%v", nr, rerr)
 	}
 	close(dnsStop)
-	<-dnsDone
+	if err := <-dnsDone; err != nil {
+		t.Fatalf("DNS bridge: %v", err)
+	}
 }
 
 func mustUDP(s string) *net.UDPAddr {
