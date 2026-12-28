@@ -310,6 +310,12 @@ CASES = [
     ("W5", "the refresh is measured on the wall clock",
      [("expose.go", "exposeNow        = func() time.Time { return time.Now().Round(0) }", "exposeNow        = func() time.Time { return time.Now() }")],
      "TestExposeClockIsTheWallClock"),
+    ("A1", "under a net_key a PING from a stranger is answered with a PING, so a configured peer gets our records",
+     [("node_handlers.go", "\tif n.NetCipher != nil {\n\t\tn.probePeer(raddr)\n\t}\n", "")],
+     "TestANodeThatKnowsUsOnlyAsAConfiguredPeerGetsOurRecords"),
+    ("A2", "without a net_key a PING gets the PONG only",
+     [("node_handlers.go", "\tif n.NetCipher != nil {\n\t\tn.probePeer(raddr)", "\tif true {\n\t\tn.probePeer(raddr)")],
+     "TestAPingFromAStrangerIsAnsweredWithAPingUnderANetKeyOnly"),
 ]
 
 

@@ -112,16 +112,17 @@ func TestNodeAnswersASealedDatagramOnce(t *testing.T) {
 		what   string
 		sealed []byte
 	}{{"PING", sealedPing}, {"FIND_RECORD", find}} {
-		answers := 0
-		for i := 0; i < 3; i++ {
+		// The first send is answered (a PING with a PONG, and under the net_key a PING of
+		// the node's own to its unknown sender); the two replays get nothing.
+		var got [3]int
+		for i := range got {
 			if _, err := cli.WriteToUDP(tc.sealed, dst); err != nil {
 				t.Fatal(err)
 			}
-			pkts, _ := drain(cli, 150*time.Millisecond)
-			answers += pkts
+			got[i], _ = drain(cli, 150*time.Millisecond)
 		}
-		if answers != 1 {
-			t.Errorf("%s sent 3 times: %d answers, want 1", tc.what, answers)
+		if got[0] == 0 || got[1] != 0 || got[2] != 0 {
+			t.Errorf("%s sent 3 times: packets back per send %v, want an answer to the first only", tc.what, got)
 		}
 	}
 	if got := node.Stats().ReplaysDropped; got != 4 {
@@ -134,8 +135,8 @@ func TestNodeAnswersASealedDatagramOnce(t *testing.T) {
 	if _, err := cli.WriteToUDP(resealed, dst); err != nil {
 		t.Fatal(err)
 	}
-	if pkts, _ := drain(cli, 150*time.Millisecond); pkts != 1 {
-		t.Errorf("a fresh seal of the same PING got %d answers, want 1", pkts)
+	if pkts, _ := drain(cli, 150*time.Millisecond); pkts == 0 {
+		t.Errorf("a fresh seal of the same PING got no answer")
 	}
 }
 
