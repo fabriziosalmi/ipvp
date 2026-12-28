@@ -211,7 +211,7 @@ func cmdServeDemo(args []string) {
 		log.Fatal(err)
 	}
 	node.Store(env.Raw)
-	go keepRecordFresh(node, rec, priv, *ttl, stop)
+	go keepRecordFresh(node, rec, priv, *ttl, nil, stop)
 
 	if proto == ProtoQUIC {
 		qln, err := ListenQUICPinned(*listen, priv, fullName)

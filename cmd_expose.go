@@ -34,6 +34,7 @@ func cmdExpose(args []string) {
 	mcast := fs.Bool("mcast", true, "announce via LAN multicast")
 	mcastAddr := fs.String("mcast-addr", DefaultMulticastAddr, "IPv4 multicast group:port")
 	ttl := fs.Uint("ttl", 120, "record TTL seconds")
+	tailnet := fs.Bool("tailnet", false, "also publish this host's Tailscale addresses (not with --endpoints)")
 	_ = fs.Parse(args)
 
 	if *service == "" || *to == "" {
@@ -64,9 +65,24 @@ func cmdExpose(args []string) {
 		log.Fatal(err)
 	}
 	defer ln.Close()
-	eps, err := exposeEndpoints(ln.Addr(), splitCSV(*endpoints))
+	override := splitCSV(*endpoints)
+	if *tailnet && len(override) > 0 {
+		log.Fatal("--tailnet adds to the addresses expose finds; with --endpoints, list them there")
+	}
+	eps, err := exposeEndpoints(ln.Addr(), override, *tailnet)
 	if err != nil {
 		log.Fatal(err)
+	}
+	// Endpoints found on this host follow it to another network; listed ones stay.
+	var current func() []Endpoint
+	if len(override) == 0 {
+		current = func() []Endpoint {
+			e, err := exposeEndpoints(ln.Addr(), nil, *tailnet)
+			if err != nil {
+				return nil
+			}
+			return e
+		}
 	}
 
 	ctrlSet := false
@@ -98,7 +114,7 @@ func cmdExpose(args []string) {
 		log.Fatal(err)
 	}
 	node.Store(env.Raw)
-	go keepRecordFresh(node, rec, priv, *ttl, stop)
+	go keepRecordFresh(node, rec, priv, *ttl, current, stop)
 
 	printExposeBanner(fullName, upstream.String(), eps, nc)
 	if c, err := net.DialTimeout("tcp", upstream.String(), time.Second); err != nil {

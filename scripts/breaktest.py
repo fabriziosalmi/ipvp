@@ -293,6 +293,23 @@ CASES = [
     ("K12", "Serve PINGs the loaded peers at once",
      [("node_handlers.go", "\tn.sweepPeers(time.Now())\n\tgo func() {", "\tgo func() {")],
      "TestPeerLivenessN7ServePingsLoadedPeersAtStart"),
+    # an expose follows the host to another network, and wakes up
+    ("W1", "an expose publishes its new address at once",
+     [("expose.go", "\t\t\t\tif eps := current(); len(eps) > 0 && !sameEndpoints(eps, rec.Endpoints) {",
+       "\t\t\t\tif eps := current(); false && len(eps) > 0 && !sameEndpoints(eps, rec.Endpoints) {")],
+     "TestExposeRecordFollowsTheHostToANewAddress"),
+    ("W2", "an expose refreshes its record every ttl/2 of wall-clock time, so also after a sleep",
+     [("expose.go", "\t\t\tif now.Sub(published) >= refresh {", "\t\t\tif now.Sub(published) >= refresh && false {")],
+     "TestExposeRecordIsPublishedAgainWhenTheMachineWakesUp"),
+    ("W3", "only Tailscale ranges count as tailnet addresses",
+     [("expose.go", 'netip.MustParsePrefix("100.64.0.0/10")', 'netip.MustParsePrefix("100.0.0.0/8")')],
+     "TestTailnetAddressesAreThoseOfTailscaleRanges"),
+    ("W4", "an unchanged address is not published again at each check",
+     [("expose.go", "!sameEndpoints(eps, rec.Endpoints)", "true")],
+     "TestExposeRecordFollowsTheHostToANewAddress"),
+    ("W5", "the refresh is measured on the wall clock",
+     [("expose.go", "exposeNow        = func() time.Time { return time.Now().Round(0) }", "exposeNow        = func() time.Time { return time.Now() }")],
+     "TestExposeClockIsTheWallClock"),
 ]
 
 
