@@ -1,4 +1,4 @@
-# IPVP v0.12.0
+# IPVP v0.12.1
 
 [![CI](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml/badge.svg)](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/fabriziosalmi/ipvp)](https://github.com/fabriziosalmi/ipvp/releases/latest)
@@ -27,7 +27,7 @@ Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and tran
 
 IPVP needs no central DNS hierarchy, domain registrar, or Certificate Authority: every root identity is anchored directly to a self-certifying Ed25519 public key (`zone_id = base32(sha256(pubkey)[:10])`). Services publish opaque, signed binary TLV records carrying explicit `(family, ip, port, priority, weight)` endpoints, optional multi-hop delegations, and mandatory target public keys verified in constant time during TLS 1.3 and native QUIC handshakes.
 
-![IPVP v0.12.0 two-lock architecture](docs/assets/architecture.svg)
+![IPVP v0.12.1 two-lock architecture](docs/assets/architecture.svg)
 
 ### Minimal Dependencies
 
@@ -46,7 +46,7 @@ IPVP needs no central DNS hierarchy, domain registrar, or Certificate Authority:
 | **Zero CA dependency** | Peer TLS 1.3 and QUIC certificates verified by constant-time Ed25519 raw public-key comparison (`tls_pin.go`, `quic_pin.go`). | CA compromise, DNS hijacking, and MITM proxies |
 | **Monotonic revocation** | Cache rejects older `seq` numbers and keeps expired records as seq high-water marks for 24h+300s; nodes withhold records under a revoked zone and return the `ZoneRevocation` instead; the resolver collects answers for a `120ms` grace window and rejects tombstoned or zone-revoked records (`cache.go`, `resolver.go`). | Split-brain replay of stale signed records |
 
-| Dimension | IPVP v0.12.0 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
+| Dimension | IPVP v0.12.1 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
 |---|---|---|---|---|
 | **Root of trust** | Self-certifying Ed25519 pubkey | ICANN + public CAs | None (LAN trust) | Central coordination server |
 | **Service port** | Explicit in signed TLV record | Separate SRV (rarely enforced) | Local SRV (unsigned) | External / user-managed |
