@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -146,5 +148,30 @@ func TestUpStopsAtOnceWhenIpvpRunsAlready(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "ipvp is already running here") {
 		t.Fatalf("ipvp up did not name the running daemon:\n%s", out)
+	}
+}
+
+// A program that holds the control port in IPv4 only stops a node that listens on
+// every address: on macOS the dual-stack bind would succeed and IPv4 datagrams to
+// the port would reach that program, not the node.
+func TestANodeOnEveryAddressRefusesAPortHeldInIPv4(t *testing.T) {
+	holder, err := net.ListenUDP("udp4", &net.UDPAddr{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Close() }()
+	port := holder.LocalAddr().(*net.UDPAddr).Port
+	for _, ctrl := range []string{fmt.Sprintf(":%d", port), fmt.Sprintf("[::]:%d", port)} {
+		n, err := NewNode(ctrl, nil)
+		if err == nil {
+			n.Close()
+			t.Fatalf("NewNode(%q) started while 0.0.0.0:%d is held by another socket", ctrl, port)
+		}
+		if !errors.Is(err, syscall.EADDRINUSE) {
+			t.Fatalf("NewNode(%q): %v, want EADDRINUSE", ctrl, err)
+		}
+		if msg := upListenError(ctrl, "", err).Error(); !strings.Contains(msg, "taken by another program") {
+			t.Fatalf("message: %s", msg)
+		}
 	}
 }
