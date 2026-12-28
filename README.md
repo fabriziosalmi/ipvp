@@ -229,8 +229,8 @@ A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) t
 |---|---|
 | `ipvp init [--dir ~/.ipvp] [--private] [--force]` | Bootstrap `root.key`, optional `mesh.netkey`, and `~/.ipvp/config` (`0600`). |
 | `ipvp id [--key <f>] [--net-key <f>] [--json]` | Print this machine's `zone_id`, public key, `net_id` and local ports; `--json` prints one object for programs. It prints no secret: no private key, no net_key, no pairing URI. |
-| `ipvp doctor [--ctrl <a>] [--dns <a>] [--proxy <a>] [--metrics <a>] [--net-key <f>] [--state <f>]` | Check IPv6 loopback, the four ports, IPv4 multicast, net_key, state, and petnames; defaults come from `~/.ipvp/config`, exit 1 if a configured file is invalid. |
-| `ipvp up [--relay <host:port>]` | Run unified daemon (`node` + `dns-bridge` + `proxy` + `metrics`, optional relay link) reading `~/.ipvp/config`. |
+| `ipvp doctor [--ctrl <a>] [--dns <a>] [--proxy <a>] [--metrics <a>] [--net-key <f>] [--state <f>]` | Check IPv6 loopback, the four ports, IPv4 multicast, net_key, state, and petnames; defaults come from `~/.ipvp/config`, exit 1 if a configured file is invalid. When an ipvp daemon already answers on the metrics address, it says so. |
+| `ipvp up [--relay <host:port>]` | Run unified daemon (`node` + `dns-bridge` + `proxy` + `metrics`, optional relay link) reading `~/.ipvp/config`. One runs per machine: when its control port is taken it stops at once (exit 1) and names what holds it, an ipvp daemon whose `/status` answers on the same metrics address (the IPVP app or another `ipvp up`, which `ipvp ls`, `ipvp status` and `ipvp expose` use) or another program, with the `lsof` command that finds it. |
 | `ipvp ls [--addr 127.0.0.1:7358] [--json]` | List the services the running node knows, grouped by device (the `root_zone`, the zone_id of the key that publishes them), from `GET /services`; `--json` prints that JSON. Revoked, expired and zone-revoked records are left out. |
 | `ipvp status [--addr 127.0.0.1:7358]` | Print live counters dashboard from `/status`. |
 | `ipvp version` / `ipvp help` | Print version/commit or grouped command summary. |

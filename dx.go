@@ -229,6 +229,12 @@ func runDoctor(args []string) bool {
 			fmt.Printf("%s %-14s %s available\n", badgeOK(), tc.label+":", tc.addr)
 		}
 	}
+	// Busy ports may be held by an ipvp daemon already running here.
+	if d, running := runningDaemon(*metrics); running {
+		fmt.Printf("%s %-14s running, /status on %s (up %ds, %d peers): the IPVP app or `ipvp up`; "+
+			"ls, status and expose use it, a second `ipvp up` stops at once\n",
+			badgeOK(), "ipvp daemon:", *metrics, *d.UptimeSeconds, d.Peers)
+	}
 
 	// 3. IPv4 multicast bind check
 	if gaddr, err := net.ResolveUDPAddr("udp4", DefaultMulticastAddr); err == nil {
@@ -309,7 +315,7 @@ func cmdUp(args []string) {
 
 	node, err := NewNode(*ctrl, splitCSV(*peers))
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal(upListenError(*ctrl, *metrics, err))
 	}
 	defer node.Close()
 	node.RequireToken = *strictToken
