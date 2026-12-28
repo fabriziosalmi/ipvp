@@ -76,3 +76,20 @@ func upListenError(ctrl, metrics string, err error) error {
 	return fmt.Errorf("%s is taken by another program (%s): find it with `lsof -nP -iUDP:%s`, "+
 		"or pass another --ctrl", ctrl, asked, port)
 }
+
+// listenControl opens the control port. On every address Go binds one dual-stack
+// IPv6 socket, and macOS lets that bind succeed while another program holds the
+// same port in IPv4 only: IPv4 datagrams would then reach that program. A bind of
+// the IPv4 wildcard first finds such a holder; it is closed before the real bind.
+func listenControl(uaddr *net.UDPAddr) (*net.UDPConn, error) {
+	if uaddr.Port != 0 && (uaddr.IP == nil || uaddr.IP.IsUnspecified()) {
+		probe, err := net.ListenUDP("udp4", &net.UDPAddr{Port: uaddr.Port})
+		if errors.Is(err, syscall.EADDRINUSE) {
+			return nil, fmt.Errorf("listen udp4 :%d: %w", uaddr.Port, err)
+		}
+		if err == nil {
+			_ = probe.Close()
+		}
+	}
+	return net.ListenUDP("udp", uaddr)
+}

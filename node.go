@@ -52,7 +52,7 @@ func NewNode(listenAddr string, seedPeers []string) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	conn, err := net.ListenUDP("udp", uaddr)
+	conn, err := listenControl(uaddr)
 	if err != nil {
 		return nil, err
 	}

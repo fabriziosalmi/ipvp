@@ -334,6 +334,9 @@ CASES = [
     ("U6", "ipvp doctor names a daemon already running on its metrics address",
      [("dx.go", "\tif d, running := runningDaemon(*metrics); running {\n", "\tif d, running := runningDaemon(*metrics); false && running {\n")],
      "TestDoctorNamesARunningDaemon"),
+    ("U7", "a node on every address refuses a port another program holds in IPv4 only (macOS)",
+     [("already.go", "\t\tif errors.Is(err, syscall.EADDRINUSE) {\n", "\t\tif false && errors.Is(err, syscall.EADDRINUSE) {\n")],
+     "TestANodeOnEveryAddressRefusesAPortHeldInIPv4"),
 ]
 
 
