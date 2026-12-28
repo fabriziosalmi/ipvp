@@ -1,4 +1,4 @@
-# IPVP v0.12.0
+# IPVP v0.12.1
 
 [![CI](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml/badge.svg)](https://github.com/fabriziosalmi/ipvp/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/fabriziosalmi/ipvp)](https://github.com/fabriziosalmi/ipvp/releases/latest)
@@ -6,7 +6,7 @@
 
 Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and transport protocol with offline-shared AES-256-GCM network admission, multi-hop Ed25519 delegation, parent-signed zone revocation, 256-bucket Kademlia routing, and mandatory TLS 1.3 / native QUIC public-key pinning.
 
-`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `108 tests + 11 fuzz targets (-race)` · `83.6% coverage` · `55 Go files (<= 490 LoC)`
+`Go 1.26` · `Ed25519` · `AES-256-GCM` · `TLS 1.3` · `QUIC (alpn=ipvp/1)` · `110 tests + 11 fuzz targets (-race)` · `83.6% coverage` · `56 Go files (<= 490 LoC)`
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ Decentralized dual-stack (IPv4/IPv6 + explicit per-service port) naming and tran
 
 IPVP needs no central DNS hierarchy, domain registrar, or Certificate Authority: every root identity is anchored directly to a self-certifying Ed25519 public key (`zone_id = base32(sha256(pubkey)[:10])`). Services publish opaque, signed binary TLV records carrying explicit `(family, ip, port, priority, weight)` endpoints, optional multi-hop delegations, and mandatory target public keys verified in constant time during TLS 1.3 and native QUIC handshakes.
 
-![IPVP v0.12.0 two-lock architecture](docs/assets/architecture.svg)
+![IPVP v0.12.1 two-lock architecture](docs/assets/architecture.svg)
 
 ### Minimal Dependencies
 
@@ -46,7 +46,7 @@ IPVP needs no central DNS hierarchy, domain registrar, or Certificate Authority:
 | **Zero CA dependency** | Peer TLS 1.3 and QUIC certificates verified by constant-time Ed25519 raw public-key comparison (`tls_pin.go`, `quic_pin.go`). | CA compromise, DNS hijacking, and MITM proxies |
 | **Monotonic revocation** | Cache rejects older `seq` numbers and keeps expired records as seq high-water marks for 24h+300s; nodes withhold records under a revoked zone and return the `ZoneRevocation` instead; the resolver collects answers for a `120ms` grace window and rejects tombstoned or zone-revoked records (`cache.go`, `resolver.go`). | Split-brain replay of stale signed records |
 
-| Dimension | IPVP v0.12.0 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
+| Dimension | IPVP v0.12.1 | DNS + TLS / PKI | mDNS / Avahi | Tailscale / MagicDNS |
 |---|---|---|---|---|
 | **Root of trust** | Self-certifying Ed25519 pubkey | ICANN + public CAs | None (LAN trust) | Central coordination server |
 | **Service port** | Explicit in signed TLV record | Separate SRV (rarely enforced) | Local SRV (unsigned) | External / user-managed |
@@ -82,7 +82,7 @@ This section states what the code enforces today and what it does not. It has no
 | The relay is not an amplifier | Membership needs a cookie bound to source address and minute; no reply is larger than the packet that caused it; nothing is delivered back to the sender | `TestBlindRelayCapsGroupSize`, `FuzzRelayPacket` |
 | Only net_key holders reach an exposed service (`ipvp expose`) | The endpoint offers only ALPN `ipvp-expose/1`; right after the handshake the client sends `HMAC-SHA256(subkey(net_key), TLS exporter)`, so a proof read on one session opens no other; nothing is dialed upstream before the check; the upstream is a loopback `ip:port`; at most 128 connections at once, 10s to finish handshake and proof | `TestExposeRefusesClientsWithoutTheNetKey`, `TestExposeCapsConcurrentConnections`, `TestExposeUpstreamMustBeLoopback` |
 
-Fuzzing: the 11 targets in `fuzz_test.go` ran 45s each with 4 workers on darwin/arm64 on the code of release commit `fac0fec`, 2.3M to 2.7M executions per target (27.8M in all), 0 failures. Their seeds also run as ordinary tests in CI. With the short-PING check removed, `FuzzNodeDatagram` found the 10-byte request that gets a 20-byte reply in about 1s. Run one with `go test -run '^$' -fuzz '^FuzzServiceRecord$' -fuzztime 60s .`
+Fuzzing: the 11 targets in `fuzz_test.go` ran 45s each with 4 workers on darwin/arm64 on the code of release commit `4f8400f`, 1.7M to 2.7M executions per target (25.5M in all), 0 failures. Their seeds also run as ordinary tests in CI. With the short-PING check removed, `FuzzNodeDatagram` found the 10-byte request that gets a 20-byte reply in about 1s. Run one with `go test -run '^$' -fuzz '^FuzzServiceRecord$' -fuzztime 60s .`
 
 ### What it does not protect
 
@@ -346,16 +346,16 @@ go vet ./...
 go test -race -cover ./...
 ```
 
-| Gate / Tool | Result | Measured Evidence (2026-12-28, Go code of release commit `fac0fec`) |
+| Gate / Tool | Result | Measured Evidence (2026-12-28, Go code of release commit `4f8400f`) |
 |---|---|---|
-| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 55 Go files |
+| `gofmt` & `go vet` | CLEAN | 0 formatting diffs, 0 vet diagnostics across 56 Go files |
 | `go mod tidy` | CLEAN | No drift in `go.mod` / `go.sum`; drift-checked on every CI run |
 | `staticcheck` | CLEAN | 0 issues |
-| `go test -race -cover` | PASS | 108/108 test functions and the seeds of 11 fuzz targets, 0 data races, `83.6%` statement coverage (3083/3689, CI floor: `80%`); 3 consecutive `-count=3` runs green |
+| `go test -race -cover` | PASS | 110/110 test functions and the seeds of 11 fuzz targets, 0 data races, `83.6%` statement coverage (3086/3692, CI floor: `80%`); 3 consecutive `-count=3` runs green |
 | Fuzzing | 0 FAILURES | 11 targets (`fuzz_test.go`), 45s each with 4 workers on darwin/arm64: see [Threat Model](#threat-model) |
-| Break-tests | 81/81 | `python3 scripts/breaktest.py` (run on release commit `fac0fec`) disables each fix in turn and requires its regression test to fail: the fixes of v0.7.0 (18), of the public-surface review (4: `doctor` config defaults for net_key and state, `serve-demo --mcast` control address both ways), of the threat-model review (8: multicast admission, cache push on PONG, literal referrals, per-answer and per-resolution referral caps, short PING, `FIND_NODE` token, and the short PING again with `FuzzNodeDatagram` alone, 30s), of the replay cache and token default (7), the `replay:` line of `ipvp status` (1), `ipvp expose` (17: proof checked, keyed by the net_key and bound to the TLS session; refused clients never piped; server ALPN; `--public`; loopback upstream; connection cap and slot release; client ALPN and proof, sent only to exposed services; every endpoint named on failure; TTL bounds; 426 reply; default-route endpoints; dispatch) the pinned dial results (2), `ipvp id` (2: the public key is derived from the key file, so its private half is never printed; a missing identity is named) `GET /services` (5: expired and zone-revoked records left out, loopback clients only, a foreign `Host` refused, each record's root zone named), peer expiry (12: a silent peer dropped, by the sweep and in the state file; a full bucket makes room only for a live peer and never evicts one seen lately; live peers first in `Closest`; configured `--peers` pinned; only recently seen peers saved; a loaded peer not live until it answers; `/status` counts live peers; the sweep PINGs quiet peers; a quiet known peer is probed when it speaks; `Serve` PINGs loaded peers at start) and an expose that follows its host (5: a new address set published at the next look, a refresh after the machine sleeps, the Tailscale ranges, an unchanged set not published again, the refresh measured on the wall clock). Every guarding test passes on the intact tree first; all fail on their assertion except the relay net-key check, whose removal fails with a nil-pointer panic |
+| Break-tests | 83/83 | `python3 scripts/breaktest.py` (run on release commit `4f8400f`) disables each fix in turn and requires its regression test to fail: the fixes of v0.7.0 (18), of the public-surface review (4: `doctor` config defaults for net_key and state, `serve-demo --mcast` control address both ways), of the threat-model review (8: multicast admission, cache push on PONG, literal referrals, per-answer and per-resolution referral caps, short PING, `FIND_NODE` token, and the short PING again with `FuzzNodeDatagram` alone, 30s), of the replay cache and token default (7), the `replay:` line of `ipvp status` (1), `ipvp expose` (17: proof checked, keyed by the net_key and bound to the TLS session; refused clients never piped; server ALPN; `--public`; loopback upstream; connection cap and slot release; client ALPN and proof, sent only to exposed services; every endpoint named on failure; TTL bounds; 426 reply; default-route endpoints; dispatch) the pinned dial results (2), `ipvp id` (2: the public key is derived from the key file, so its private half is never printed; a missing identity is named) `GET /services` (5: expired and zone-revoked records left out, loopback clients only, a foreign `Host` refused, each record's root zone named), peer expiry (12: a silent peer dropped, by the sweep and in the state file; a full bucket makes room only for a live peer and never evicts one seen lately; live peers first in `Closest`; configured `--peers` pinned; only recently seen peers saved; a loaded peer not live until it answers; `/status` counts live peers; the sweep PINGs quiet peers; a quiet known peer is probed when it speaks; `Serve` PINGs loaded peers at start) and an expose that follows its host (5: a new address set published at the next look, a refresh after the machine sleeps, the Tailscale ranges, an unchanged set not published again, the refresh measured on the wall clock) and the PING back to an unknown sender (2: sent under a net_key, so a configured peer gets the records; not sent without one). Every guarding test passes on the intact tree first; all fail on their assertion except the relay net-key check, whose removal fails with a nil-pointer panic |
 | `govulncheck` & `gosec` | CLEAN | 0 known Go vulnerabilities; `gosec -severity high -confidence medium -exclude=G115` clean (as in CI; G115 integer-conversion warnings are excluded, 30 at this commit) |
-| `speedup scan` | 0 FINDINGS | 59 files scanned |
+| `speedup scan` | 0 FINDINGS | 60 files scanned |
 | `slopless *.go` | CLEAN | 0 errors, 0 warnings (largest file `stale_peers_test.go`, 483 LoC) |
 | `lizard -C 30` | CLEAN | Non-test code; highest cyclomatic complexity `cmdServeDemo` (26). One test function, `TestValidationAndStateCorruptionEdges`, measures 34 |
 | `gitleaks` | CLEAN | 0 secrets in history (`*.key`, `*.netkey` gitignored) |
@@ -366,7 +366,7 @@ Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow 
 
 ![Statement coverage per Go file](docs/assets/coverage.svg)
 
-### Core Module Inventory (55 Go Files, <= 490 LoC Each)
+### Core Module Inventory (56 Go Files, <= 490 LoC Each)
 
 | File(s) | Responsibility |
 |---|---|
@@ -379,7 +379,7 @@ Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow 
 | `services.go` | `GET /services` (loopback clients only) and `ipvp ls` |
 | `peers.go` | Peer admission, liveness sweep (PING quiet peers, drop silent ones) and the live-peer count |
 | `main.go`, `cmd_keys.go`, `cmd_net.go`, `cmd_expose.go`, `cmd_id.go`, `dx.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy`/`expose` |
-| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `expose_test.go`, `expose_follows_test.go`, `dial_test.go`, `id_test.go`, `services_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `stale_peers_test.go`, `fuzz_test.go` | 108 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
+| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `expose_test.go`, `expose_follows_test.go`, `ping_back_test.go`, `dial_test.go`, `id_test.go`, `services_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `stale_peers_test.go`, `fuzz_test.go` | 110 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
 
 ## Known Boundaries & Roadmap
 
