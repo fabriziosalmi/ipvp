@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -151,10 +153,29 @@ func primaryAddrs() []netip.Addr {
 	return out
 }
 
+// tailnetPrefixes are the ranges Tailscale gives its nodes.
+var tailnetPrefixes = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
+
+// tailnetAddrs returns the addresses of addrs that are in a Tailscale range.
+func tailnetAddrs(addrs []netip.Addr) []netip.Addr {
+	var out []netip.Addr
+	for _, a := range addrs {
+		for _, p := range tailnetPrefixes {
+			if p.Contains(a) {
+				out = append(out, a)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // exposeEndpoints lists what the record publishes: the override when given, else the
 // listen address, or the default-route address of each family when it listens on every
-// interface (all interface addresses when there is no default route).
-func exposeEndpoints(listen net.Addr, override []string) ([]Endpoint, error) {
+// interface (all interface addresses when there is no default route). With tailnet, the
+// host's Tailscale addresses follow, so devices of the network that share a tailnet reach
+// the service from other networks.
+func exposeEndpoints(listen net.Addr, override []string, tailnet bool) ([]Endpoint, error) {
 	aps := make([]netip.AddrPort, 0, len(override))
 	for _, s := range override {
 		ap, err := netip.ParseAddrPort(s)
@@ -173,6 +194,13 @@ func exposeEndpoints(listen net.Addr, override []string) ([]Endpoint, error) {
 		if ap.Addr().IsUnspecified() {
 			if addrs = primaryAddrs(); len(addrs) == 0 {
 				addrs = LocalInterfaceAddrs()
+			}
+			if tailnet {
+				for _, t := range tailnetAddrs(LocalInterfaceAddrs()) {
+					if !slices.Contains(addrs, t) {
+						addrs = append(addrs, t)
+					}
+				}
 			}
 			if len(addrs) == 0 {
 				addrs = []netip.Addr{netip.MustParseAddr("127.0.0.1")}
@@ -281,21 +309,72 @@ func admitExposeClient(tc *tls.Conn, nc *NetCipher) error {
 	return nil
 }
 
+// exposeCheckEvery is how often an expose looks at this host's addresses and the clock;
+// exposeNow is the wall clock it reads. Tests set both.
+var (
+	exposeCheckEvery = 5 * time.Second
+	exposeNow        = func() time.Time { return time.Now().Round(0) }
+)
+
 // keepRecordFresh re-signs rec with a higher seq every ttl/2 seconds (at least 5) until
-// stop closes, so the record never expires while its service runs.
-func keepRecordFresh(node *Node, rec ServiceRecord, priv ed25519.PrivateKey, ttl uint, stop <-chan struct{}) {
-	t := time.NewTicker(time.Duration(max(5, int(ttl)/2)) * time.Second)
+// stop closes, so the record never expires while its service runs. The ttl/2 is measured
+// on the wall clock: a ticker runs on a clock that stops while the machine sleeps, so a
+// machine that slept past ttl/2 publishes at its first look after it wakes, not up to
+// ttl/2 later. When current is not nil (the endpoints come from this host's addresses), it
+// also publishes at once when current returns another set, as after a change of network.
+func keepRecordFresh(node *Node, rec ServiceRecord, priv ed25519.PrivateKey, ttl uint, current func() []Endpoint, stop <-chan struct{}) {
+	refresh := time.Duration(max(5, int(ttl)/2)) * time.Second
+	t := time.NewTicker(min(exposeCheckEvery, refresh))
 	defer t.Stop()
+	published := exposeNow()
+	publish := func(now time.Time, why string) {
+		rec.Seq++
+		rec.IssuedAt = time.Now().Unix()
+		if env, err := rec.Sign(priv); err == nil {
+			node.Store(env.Raw)
+		}
+		published = now
+		if why != "" {
+			log.Printf("[ipvp-expose] %s: published %s again (seq %d)", why, rec.FullName, rec.Seq)
+		}
+	}
 	for {
 		select {
 		case <-stop:
 			return
 		case <-t.C:
-			rec.Seq++
-			rec.IssuedAt = time.Now().Unix()
-			if env, err := rec.Sign(priv); err == nil {
-				node.Store(env.Raw)
+			now := exposeNow()
+			if current != nil {
+				if eps := current(); len(eps) > 0 && !sameEndpoints(eps, rec.Endpoints) {
+					why := fmt.Sprintf("endpoints %s -> %s", endpointList(rec.Endpoints), endpointList(eps))
+					rec.Endpoints = eps
+					publish(now, why)
+					continue
+				}
+			}
+			if now.Sub(published) >= refresh {
+				publish(now, "")
 			}
 		}
 	}
+}
+
+func sameEndpoints(a, b []Endpoint) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func endpointList(eps []Endpoint) string {
+	s := make([]string, len(eps))
+	for i, ep := range eps {
+		s[i] = netip.AddrPortFrom(ep.Addr, ep.Port).String()
+	}
+	return strings.Join(s, ",")
 }
