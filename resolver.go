@@ -27,6 +27,16 @@ type resolveState struct {
 	bestRec      ServiceRecord
 	bestRaw      []byte
 	zoneRevoked  map[[32]byte]ZoneRevocation // verified zone revocations seen in any response
+	lastSent     time.Time
+}
+
+// peerAnswerWait is how long the resolver keeps waiting for a peer it asked that has not
+// answered yet: longer than the lookupWait a node spends asking around before it answers.
+const peerAnswerWait = lookupWait + 300*time.Millisecond
+
+// patient reports whether a peer that was asked has not answered and may still do so.
+func (rs *resolveState) patient() bool {
+	return len(rs.responses) < len(rs.visited) && time.Since(rs.lastSent) < peerAnswerWait
 }
 
 func (rs *resolveState) flushQueue(uconn *net.UDPConn, req []byte) {
@@ -38,6 +48,7 @@ func (rs *resolveState) flushQueue(uconn *net.UDPConn, req []byte) {
 			continue
 		}
 		rs.visited[key] = true
+		rs.lastSent = time.Now()
 		_, _ = uconn.WriteToUDP(req, addr)
 	}
 }
@@ -250,7 +261,7 @@ func ResolveNameWithCipher(
 		if err != nil {
 			var ne net.Error
 			if errors.As(err, &ne) && ne.Timeout() {
-				if rs.found || len(rs.queue) == 0 {
+				if rs.found || (len(rs.queue) == 0 && !rs.patient()) {
 					break
 				}
 				continue

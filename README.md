@@ -224,6 +224,8 @@ A node with `--relay` sends its gossip (`STORE`, `ANNOUNCE`, zone revocations) t
 
 ![Multi-hop parent-to-child delegation tree and zone revocation blast radius](docs/assets/delegation.svg)
 
+A lookup from this machine that the node cannot answer from its cache makes the node ask around before it answers, under a net_key only (`lookup.go`). It sends the `FIND_RECORD` through the relay group and to the IPv4 and IPv6 multicast groups it listens on. Through the relay a query needs no token, since the address is the relay's and the sender opened under the net_key, and only a member that holds the record answers. On a group a member answers with a challenge first, and the node asks again with the token. The answer is stored as a STORE would be, and the local client gets it as soon as it arrives, or after 500 ms with what the node has. A name no one holds is therefore reported missing later: after 653 ms through a node on a relay (3 runs on loopback), against 151 ms through a node with no relay. A query that arrives from the network never makes the node ask in turn. The resolver waits up to 800 ms after its last query for a peer that has not answered yet.
+
 ## CLI Reference (31 Subcommands)
 
 ### Getting Started
@@ -428,8 +430,7 @@ Open:
 1. **WAN relay behind real NAT**: the relay was verified over a Tailscale path on 2026-12-24, where both ends already reach each other. A relay on a public address, with two nodes behind different NATs and exposed to unsolicited traffic, has not been run yet.
 2. **Formula bump automation, first run**: the `bump-homebrew` job in `release.yml` rewrites the tap formula from the published `SHA256SUMS` (`scripts/bump_formula.py`), pushes it, then installs from the tap and checks `ipvp version`. It needs the `HOMEBREW_TAP_TOKEN` secret and has not run on a tag yet.
 3. **Open-network cache pressure**: without `--net-key` the tables can still be churned: a full table makes room by dropping what this node uses least (see the threat model), so under a flood a record not looked up in 10 minutes is fetched again at its next lookup. Private networks (`--net-key`) are not exposed to this.
-4. **Relay lookups**: the relay replicates records by gossip; `FIND_RECORD` is not carried across it, and IPv6 multicast is used for discovery but not for lookups.
-5. **A node detached from its ssh session on macOS**: on macOS 26.4.1, a node started with `nohup` from an ssh session that then closed could not send to the IPv6 multicast group (`sendto: no route to host`) and admitted no peer, in 2 runs of 2. Started from a session that stays open, the same binary admitted its peer in 7 runs of 7. The cause is not measured; a node started by `launchd` has not been tried.
+4. **A node detached from its ssh session on macOS**: on macOS 26.4.1, a node started with `nohup` from an ssh session that then closed could not send to the IPv6 multicast group (`sendto: no route to host`) and admitted no peer, in 2 runs of 2. Started from a session that stays open, the same binary admitted its peer in 7 runs of 7. The cause is not measured; a node started by `launchd` has not been tried.
 
 ## Contributing, Security & License
 

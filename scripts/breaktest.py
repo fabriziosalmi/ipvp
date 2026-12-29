@@ -393,6 +393,22 @@ CASES = [
     ("C12", "a refresh keeps the mark of the last lookup",
      [("cache.go", "\t\tif prev.used != nil {\n", "\t\tif false && prev.used != nil {\n")],
      "TestALookupMarkSurvivesARefresh"),
+    # a lookup that misses asks the relay group and the multicast groups
+    ("Q1", "a miss is asked across the relay",
+     [("lookup.go", "\tn.sendViaRelay(f)\n\tif n.McastConn", "\tif n.McastConn")],
+     "TestAMissIsAskedAcrossTheRelay"),
+    ("Q2", "a query through the relay needs no token",
+     [("node_handlers.go", "\tif n.RequireToken && !viaRelay && !n.checkChallengeToken(", "\tif n.RequireToken && !n.checkChallengeToken(")],
+     "TestAMissIsAskedAcrossTheRelay"),
+    ("Q3", "an answer to a lookup under way is stored",
+     [("lookup.go", "\tif !n.lookupsUnderWay() {\n", "\tif true {\n")],
+     "TestAMissIsAskedAcrossTheRelay"),
+    ("Q4", "through the relay only a member that holds the record answers",
+     [("node_handlers.go", "\t\tif viaRelay {\n", "\t\tif false && viaRelay {\n")],
+     "TestAMissIsAskedAcrossTheRelay"),
+    ("Q5", "the resolver waits for a peer that answers late",
+     [("resolver.go", "(len(rs.queue) == 0 && !rs.patient())", "len(rs.queue) == 0")],
+     "TestTheResolverWaitsForAPeerThatAnswersLate"),
 ]
 
 

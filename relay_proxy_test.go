@@ -11,7 +11,9 @@ import (
 	"time"
 )
 
-func startRelayNode(t *testing.T, nc *NetCipher, relayAddr string, stop chan struct{}) *Node {
+// startRelayNode starts a node joined to the relay. Each setup function runs on the node
+// before it serves, so a test changes a field without racing the serving goroutines.
+func startRelayNode(t *testing.T, nc *NetCipher, relayAddr string, stop chan struct{}, setup ...func(*Node)) *Node {
 	t.Helper()
 	n, err := NewNode("127.0.0.1:0", nil)
 	if err != nil {
@@ -19,6 +21,9 @@ func startRelayNode(t *testing.T, nc *NetCipher, relayAddr string, stop chan str
 	}
 	t.Cleanup(func() { _ = n.Close() })
 	n.SetNetCipher(nc)
+	for _, f := range setup {
+		f(n)
+	}
 	if err := n.EnableRelay(relayAddr); err != nil {
 		t.Fatal(err)
 	}
