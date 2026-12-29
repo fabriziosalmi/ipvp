@@ -79,7 +79,8 @@ func (rt *RoutingTable) Insert(addr *net.UDPAddr) bool {
 // Seen records a verified PONG from addr at now. A new address enters the table; when
 // its bucket is full it takes the place of the entry seen least recently, if that one
 // was never seen or not for peerReplaceAfter, and is refused otherwise. Returns true if
-// addr was newly inserted.
+// addr is admitted now: newly inserted, or in the table but never seen before or not for
+// peerDeadAfter, as a configured seed is.
 func (rt *RoutingTable) Seen(addr *net.UDPAddr, now time.Time) bool {
 	return rt.put(addr, now, true)
 }
@@ -105,10 +106,16 @@ func (rt *RoutingTable) put(addr *net.UDPAddr, now time.Time, seen bool) bool {
 			copy(b[i:], b[i+1:])
 			b[len(b)-1] = addr
 			rt.buckets[idx] = b
-			if seen {
-				rt.info[key].seen = now
+			if !seen {
+				return false
 			}
-			return false
+			// A configured seed is in the table before it ever answers; its first
+			// answer, or its first after peerDeadAfter of silence (a phone back from
+			// the background), admits it as a new peer would be, so it gets our cache.
+			pi := rt.info[key]
+			back := pi.seen.IsZero() || now.Sub(pi.seen) > peerDeadAfter
+			pi.seen = now
+			return back
 		}
 	}
 	if len(b) >= kBucketSize {

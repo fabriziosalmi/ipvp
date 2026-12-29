@@ -443,6 +443,13 @@ CASES = [
     ("B7", "up says that its control loop ended",
      [("up.go", "\tif !stopped {\n", "\tif false && !stopped {\n")],
      "TestUpEndsWhenItsControlSocketFails"),
+    # a configured seed is admitted on its first answer and when it comes back
+    ("N1", "a seed's first answer admits it and sends it the cache",
+     [("kbuckets.go", "\tback := pi.seen.IsZero() || now.Sub(pi.seen) > peerDeadAfter\n", "\tback := false\n")],
+     "TestNodesThatAreEachOthersConfiguredPeersGetTheirRecordsAtOnce|TestASeedIsAdmittedOnItsFirstAnswerAndWhenItComesBack"),
+    ("N2", "a seed that comes back after peerDeadAfter is admitted again",
+     [("kbuckets.go", "\tback := pi.seen.IsZero() || now.Sub(pi.seen) > peerDeadAfter\n", "\tback := pi.seen.IsZero()\n")],
+     "TestASeedIsAdmittedOnItsFirstAnswerAndWhenItComesBack"),
 ]
 
 
