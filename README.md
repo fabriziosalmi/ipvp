@@ -338,6 +338,27 @@ relay on A, node --relay on B, node --relay on the laptop over Tailscale, serve-
   largest datagram 305 bytes
 ```
 
+The v0.13.0 release binary (darwin-arm64, hash checked against `SHA256SUMS`) was verified on 2026-12-29 between two Mac mini M4 on one LAN (macOS 26.4.1, `en0` with a link-local IPv6 address only), each node with its own temporary `HOME` and one shared test `net_key`. The predictions were written before the run; all four held.
+
+```text
+# RFC 5737 / RFC 3849 documentation addresses
+node --mcast6 only, on both hosts:
+  A: admitted peer [fe80::b%en0]:27357 (PONG verified)   within 2s of the second start
+  B: admitted peer [fe80::a%en0]:27357 (PONG verified)
+serve-demo --service files --proto quic on A, stored to A's node:
+  B's node stored the record by gossip over the link-local peering   under 0.5s
+  dial on B through B's node, --net-key -> [connected & pinned] ipvp://files.<zone_id> via v4 192.0.2.10:27366
+                                           (QUIC / TLS 1.3 Ed25519 verified, proto=quic, alpn=ipvp/1)
+  dial on B, no --net-key                -> record not found
+announce-host --mcast --once on A, B's node with --mcast:
+  B's node stored mcp.<zone_id> from 192.0.2.10 (IPv4 multicast, endpoints=3)   resolve on B 0.34s later
+  -> endpoint v4 192.0.2.10:27363 among the three
+delegation root -> staging, serve-demo under staging.<zone_id> on A, resolve on B -> endpoint v4 192.0.2.10:27361
+revoke-zone sent to A's node only:
+  B's node counts 1 zone revocation 0.17s after revoke-zone returned
+  resolve on B -> record "api.staging.<zone_id>" withheld by peers: its zone was revoked by its parent (exit 1)
+```
+
 ## Quality Gates, Coverage & Module Layout
 
 ```bash
@@ -407,7 +428,7 @@ Open:
 3. **Open-network cache pressure**: without `--net-key` anyone can sign records for their own zones, so the 4096-entry cache and the 1024-entry zone revocation table can be filled; new entries are then refused. Private networks (`--net-key`) are not exposed to this.
 4. **Datagram size**: measured with a 4-hop delegation chain and `--net-key`: 8 IPv6 endpoints give a 1190-byte sealed STORE, 16 give 1398, above the 1200-byte cap, so the record is not sent. A root-zone record with 16 IPv6 endpoints and a rotation key measures 725 bytes.
 5. **Relay lookups**: the relay replicates records by gossip; `FIND_RECORD` is not carried across it, and IPv6 multicast is used for discovery but not for lookups.
-6. **Cross-host re-verification of v0.7.x, the rest**: the multicast discovery handshake, `serve-demo --mcast` and the relay were verified on v0.7.2 on 2026-12-24 (two containers on one bridge, and a laptop over Tailscale). Not re-run across hosts since v0.6.0: IPv6 multicast, QUIC auto-dial, `announce-host --mcast` and zone revocation.
+6. **A node detached from its ssh session on macOS**: on macOS 26.4.1, a node started with `nohup` from an ssh session that then closed could not send to the IPv6 multicast group (`sendto: no route to host`) and admitted no peer, in 2 runs of 2. Started from a session that stays open, the same binary admitted its peer in 7 runs of 7. The cause is not measured; a node started by `launchd` has not been tried.
 
 ## Contributing, Security & License
 
