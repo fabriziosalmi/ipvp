@@ -295,6 +295,8 @@ Optional unprivileged defaults: `7356-7370` and `7380`, plus the DNS bridge on `
 | Service | `files`, `media` | `7366`, `7368` | `quic` | File/blob transfer and audio/video streaming |
 | Service | `chat`, `mail`, `db` | `7367`, `7369`, `7370` | `tls-tcp` | Messaging, mail/inbox, internal database/KV store |
 
+The IPv6 group joins on the interface that holds the source address of the IPv6, then the IPv4, default route (`mcast6.go`). A point-to-point interface (a VPN or Tailscale `utun` on macOS), a loopback interface and an interface without an IPv6 link-local address are never chosen; without a usable default-route interface, the first usable interface in system order is. A group address with a zone, given with `--mcast6-addr` (for example `[ff02::7357%en0]:7356`), joins on the interface it names. The node logs the interface and the reason. On a MacBook with Tailscale, where v0.13.0 joined on `utun0`, it joins on the wired `en6` that carries the default route; on a Mac mini it joins on `en0`.
+
 ## Live Cross-Host Verification
 
 Cross-host LAN testing verified interoperability between two hosts (`darwin/arm64` and `linux/amd64`) across IPv4 multicast, IPv6 link-local multicast, `--net-key` fail-closed silent drop, and native QUIC auto-dial. That verification caught and fixed two Linux-specific issues: moving multicast to dedicated port `7356` and preserving the IPv6 link-local interface `Zone` (`%eth0`).
