@@ -393,7 +393,7 @@ Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow 
 
 ![Statement coverage per Go file](docs/assets/coverage.svg)
 
-### Core Module Inventory (69 Go Files, <= 490 LoC Each)
+### Core Module Inventory (71 Go Files, <= 490 LoC Each)
 
 | File(s) | Responsibility |
 |---|---|
@@ -406,8 +406,9 @@ Rendered from `coverage.out` by `scripts/coverage_svg.py`; the release workflow 
 | `services.go` | `GET /services` (loopback clients only) and `ipvp ls` |
 | `peers.go` | Peer admission, liveness sweep (PING quiet peers, drop silent ones) and the live-peer count |
 | `main.go`, `cmd_keys.go`, `cmd_net.go`, `cmd_expose.go`, `cmd_id.go`, `dx.go`, `already.go`, `integrations.go` | CLI dispatch, key/zone commands, network commands, a taken control port explained, `init`/`doctor`/`up`/`qr`/`mcp-bridge`/`announce-host`/`export-caddy`/`expose` |
-| `embed.go`, `ios_export.go` | The library entry points of the iOS app (`-buildmode=c-archive`, `GOOS=ios` only): the app passes its home directory, a log file and a command line as JSON |
-| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `expose_test.go`, `expose_follows_test.go`, `ping_back_test.go`, `already_test.go`, `dial_test.go`, `id_test.go`, `services_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `stale_peers_test.go`, `fit_test.go`, `cache_evict_test.go`, `lookup_test.go`, `mcast6_test.go`, `embed_test.go`, `fuzz_test.go` | 135 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
+| `up.go` | `ipvp up`: the node and its bridges, which all stop together, on a signal, on a stop from the app, or when the control socket fails |
+| `embed.go`, `ios_export.go` | The library entry points of the iOS app (`-buildmode=c-archive`, `GOOS=ios` only): the app passes its home directory, a log file and a command line as JSON, and stops and restarts `up` in its process |
+| `wire_test.go`, `net_test.go`, `security_test.go`, `features_test.go`, `dx_test.go`, `v05_test.go`, `v07_test.go`, `relay_proxy_test.go`, `public_surface_test.go`, `expose_test.go`, `expose_follows_test.go`, `ping_back_test.go`, `already_test.go`, `dial_test.go`, `id_test.go`, `services_test.go`, `cli_coverage_test.go`, `daemons_coverage_test.go`, `edges_cov_test.go`, `threat_test.go`, `replay_test.go`, `stale_peers_test.go`, `fit_test.go`, `cache_evict_test.go`, `lookup_test.go`, `mcast6_test.go`, `embed_test.go`, `up_test.go`, `fuzz_test.go` | 138 unit, integration, concurrency, CLI, daemon, and negative break-tests, and 11 fuzz targets |
 
 ## Known Boundaries & Roadmap
 

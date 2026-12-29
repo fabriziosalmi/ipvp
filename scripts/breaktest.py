@@ -332,7 +332,7 @@ CASES = [
      [("node_handlers.go", "\tif n.NetCipher != nil {\n\t\tn.probePeer(raddr)", "\tif true {\n\t\tn.probePeer(raddr)")],
      "TestAPingFromAStrangerIsAnsweredWithAPingUnderANetKeyOnly"),
     ("U1", "ipvp up on the ports of a running ipvp names it instead of the bare bind error",
-     [("dx.go", "\t\tlog.Fatal(upListenError(*ctrl, *metrics, err))\n", "\t\tlog.Fatal(err)\n")],
+     [("up.go", "\t\treturn upListenError(*ctrl, *metrics, err)\n", "\t\treturn err\n")],
      "TestUpStopsAtOnceWhenIpvpRunsAlready"),
     ("U2", "only a taken port is explained; other listen errors pass through",
      [("already.go", "\tif !errors.Is(err, syscall.EADDRINUSE) {\n", "\tif !errors.Is(err, syscall.EADDRINUSE) && false {\n")],
@@ -433,6 +433,16 @@ CASES = [
     ("B3", "an empty command line from the app is refused",
      [("embed.go", "\tif len(args) == 0 {\n\t\treturn nil, nil, errors.New(\"no command\")\n\t}\n", "")],
      "TestTheAppsCommandLineIsReadAsJSON"),
+    # ipvp up stops as a whole and can start again in the same process
+    ("B4", "up ends its bridges when the control loop ends",
+     [("up.go", "\tend()\n\twg.Wait()\n", "\twg.Wait()\n")],
+     "TestUpEndsWhenItsControlSocketFails"),
+    ("B6", "a second start of up is refused",
+     [("embed.go", "\t\tdefault:\n\t\t\treturn errUpRuns\n", "\t\tdefault:\n")],
+     "TestUpStopsAndStartsAgainOnTheSamePorts"),
+    ("B7", "up says that its control loop ended",
+     [("up.go", "\tif !stopped {\n", "\tif false && !stopped {\n")],
+     "TestUpEndsWhenItsControlSocketFails"),
 ]
 
 
