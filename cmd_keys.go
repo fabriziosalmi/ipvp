@@ -289,10 +289,6 @@ func cmdRotate(args []string) {
 		Endpoints:        eps,
 		Delegations:      delChain,
 	}
-	env, err := rec.Sign(priv)
-	if err != nil {
-		log.Fatal(err)
-	}
 	node, err := NewNode("0.0.0.0:0", splitCSV(*peers))
 	if err != nil {
 		log.Fatal(err)
@@ -301,6 +297,10 @@ func cmdRotate(args []string) {
 		node.SetNetCipher(nc)
 	}
 	defer node.Close()
+	env, err := signForWire(node, rec, priv)
+	if err != nil {
+		log.Fatal(err)
+	}
 	if *mcast {
 		if err := node.EnableMulticast(*mcastAddr); err != nil {
 			log.Fatal(err)

@@ -232,6 +232,7 @@ func cmdAnnounceHost(args []string) {
 			log.Printf("multicast warning: %v", err)
 		}
 	}
+	var note string
 	publish := func(seq uint64) {
 		rec := ServiceRecord{
 			ZonePubKey:   pub,
@@ -244,16 +245,15 @@ func cmdAnnounceHost(args []string) {
 			TargetPubKey: pub,
 			Endpoints:    eps,
 		}
-		env, err := rec.Sign(priv)
+		env, kept, err := storeFitted(node, rec, priv, &note)
 		if err != nil {
 			log.Fatal(err)
 		}
-		node.Store(env.Raw)
 		if *mcast && node.McastAddr != nil {
 			_ = node.SendFrame(node.McastAddr, Frame{Type: MsgAnnounce, Payload: env.Raw})
 		}
 		fmt.Printf("%s announced ipvp://%s (%s, %d endpoint(s), seq=%d)\n",
-			cGreen("✓"), fullName, ProtoName(proto), len(eps), seq)
+			cGreen("✓"), fullName, ProtoName(proto), len(kept), seq)
 	}
 	seq := uint64(time.Now().Unix())
 	publish(seq)

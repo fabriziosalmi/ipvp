@@ -206,7 +206,7 @@ func cmdServeDemo(args []string) {
 		Endpoints:    eps,
 		Delegations:  delChain,
 	}
-	env, err := rec.Sign(priv)
+	env, err := signForWire(node, rec, priv)
 	if err != nil {
 		log.Fatal(err)
 	}
