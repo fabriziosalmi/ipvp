@@ -21,6 +21,14 @@ func TestTheAppsCommandLineIsReadAsJSON(t *testing.T) {
 	if want := []string{"--dir", "/x/.ipvp", "--private"}; !reflect.DeepEqual(args, want) {
 		t.Fatalf("args = %q, want %q", args, want)
 	}
+	if !embedIsUp(`["up","--mcast=false"]`) {
+		t.Error("up is not read as up")
+	}
+	for _, other := range []string{`["init","up"]`, `[]`, `"up"`, `["up"`, ``} {
+		if embedIsUp(other) {
+			t.Errorf("%q is read as up", other)
+		}
+	}
 	for _, bad := range []string{``, `"up"`, `[]`, `["no-such-command"]`, `[1]`, `["up"`} {
 		if run, _, err := embedCommand(bad); err == nil || run != nil {
 			t.Errorf("%q was accepted", bad)
