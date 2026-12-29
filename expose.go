@@ -327,11 +327,12 @@ func keepRecordFresh(node *Node, rec ServiceRecord, priv ed25519.PrivateKey, ttl
 	t := time.NewTicker(min(exposeCheckEvery, refresh))
 	defer t.Stop()
 	published := exposeNow()
+	var note string
 	publish := func(now time.Time, why string) {
 		rec.Seq++
 		rec.IssuedAt = time.Now().Unix()
-		if env, err := rec.Sign(priv); err == nil {
-			node.Store(env.Raw)
+		if _, _, err := storeFitted(node, rec, priv, &note); err != nil {
+			log.Printf("[ipvp-expose] %s not published: %v", rec.FullName, err)
 		}
 		published = now
 		if why != "" {

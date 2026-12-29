@@ -337,6 +337,23 @@ CASES = [
     ("U7", "a node on every address refuses a port another program holds in IPv4 only (macOS)",
      [("already.go", "\t\tif errors.Is(err, syscall.EADDRINUSE) {\n", "\t\tif false && errors.Is(err, syscall.EADDRINUSE) {\n")],
      "TestANodeOnEveryAddressRefusesAPortHeldInIPv4"),
+    # a record travels in one datagram
+    ("F1", "endpoints the user listed that do not fit are refused",
+     [("fit.go", "\tif len(out) > 0 {\n\t\tkept :=", "\tif false {\n\t\tkept :=")],
+     "TestListedEndpointsThatDoNotFitAreRefused"),
+    ("F2", "found endpoints are cut until the record fits a datagram",
+     [("fit.go", "\t\tif size <= MaxDatagram {\n", "\t\tif size <= MaxDatagram || true {\n")],
+     "TestFoundEndpointsAreCutToFit"),
+    ("F3", "the FIND_RECORD answer, not only the STORE, has to fit",
+     [("fit.go", "\tif len(answer) > len(store) {\n", "\tif len(answer) > len(store) && false {\n")],
+     "TestTheFindRecordAnswerHasToFitToo"),
+    ("F4", "more found addresses than a record carries are cut to the max",
+     [("fit.go", "\tkeep := min(len(all), MaxEndpoints)\n", "\tkeep := len(all)\n")],
+     "TestMoreFoundAddressesThanARecordCarriesAreCutToTheMax"),
+    ("F5", "the refresh compares found addresses with found ones, not with the cut list",
+     [("expose.go", "\t\tif _, _, err := storeFitted(node, rec, priv, &note); err != nil {\n",
+       "\t\tif _, kept, err := storeFitted(node, rec, priv, &note); err != nil || func() bool { rec.Endpoints = kept; return false }() {\n")],
+     "TestACutRecordIsNotPublishedAgainAtEveryLook"),
 ]
 
 

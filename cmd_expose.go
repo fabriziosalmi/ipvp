@@ -109,11 +109,16 @@ func cmdExpose(args []string) {
 		Seq: uint64(time.Now().Unix()), TTL: ttl32, IssuedAt: time.Now().Unix(),
 		TargetPubKey: pub, Endpoints: eps,
 	}
-	env, err := rec.Sign(priv)
-	if err != nil {
+	// Listed endpoints are published as listed or not at all; found ones are cut to fit.
+	if len(override) > 0 {
+		env, err := signForWire(node, rec, priv)
+		if err != nil {
+			log.Fatal(err)
+		}
+		node.Store(env.Raw)
+	} else if _, eps, err = storeFitted(node, rec, priv, new(string)); err != nil {
 		log.Fatal(err)
 	}
-	node.Store(env.Raw)
 	go keepRecordFresh(node, rec, priv, *ttl, current, stop)
 
 	printExposeBanner(fullName, upstream.String(), eps, nc)

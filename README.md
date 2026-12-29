@@ -203,6 +203,8 @@ Every TLV field encodes `tag (1B) | len (2B BE) | value (len B)`. Endpoints enco
 | `EnvDelegation` | `0x02` | Parent zone key | Binds `child_label` (`[a-z0-9-]{1,63}`) to `child_pubkey`. Hard-capped at **4 hops** (`MaxDelegationDepth = 4`). |
 | `EnvZoneRevocation` | `0x03` | Parent zone key | Parent-signed revocation of `(parent_pubkey, child_label)`. Invalidates all descendants beneath that branch without needing child private keys (`zone_revoke.go`). |
 
+A record travels whole in one datagram (`MaxDatagram = 1200`): in a STORE, an ANNOUNCE and the answer to a `FIND_RECORD`, which wraps it in a TLV and is 3 bytes larger, sealed under the net_key when there is one (`fit.go`). The two caps together allow records that do not fit: under 4 delegations and `--net-key`, 8 IPv6 endpoints make a 1193-byte answer and 16 make 1401. A publisher checks before it signs. Endpoints the user lists (`serve-demo`, `rotate`, `expose --endpoints`) are published as listed or refused at start, with the number that fits. Endpoints found on the host (`expose`, `announce-host`) are cut from the end of the list, the least preferred, to 16 and then until the record fits, and the log names the ones left out; a root-zone record with 16 IPv6 endpoints and a 3-letter label makes a 693-byte answer, so there only the count cuts.
+
 ### Blind Relay Protocol (`:7359`)
 
 The relay never decrypts: members exchange datagrams already sealed with `net_key`, and the group token is `HMAC-SHA256(net_key, "ipvp-relay-group-v1")[:16]`, so the relay learns neither the key nor which network a group belongs to. Every client packet is at least as large as the reply it can trigger (amplification factor 1).
@@ -426,9 +428,8 @@ Open:
 1. **WAN relay behind real NAT**: the relay was verified over a Tailscale path on 2026-12-24, where both ends already reach each other. A relay on a public address, with two nodes behind different NATs and exposed to unsolicited traffic, has not been run yet.
 2. **Formula bump automation, first run**: the `bump-homebrew` job in `release.yml` rewrites the tap formula from the published `SHA256SUMS` (`scripts/bump_formula.py`), pushes it, then installs from the tap and checks `ipvp version`. It needs the `HOMEBREW_TAP_TOKEN` secret and has not run on a tag yet.
 3. **Open-network cache pressure**: without `--net-key` anyone can sign records for their own zones, so the 4096-entry cache and the 1024-entry zone revocation table can be filled; new entries are then refused. Private networks (`--net-key`) are not exposed to this.
-4. **Datagram size**: measured with a 4-hop delegation chain and `--net-key`: 8 IPv6 endpoints give a 1190-byte sealed STORE, 16 give 1398, above the 1200-byte cap, so the record is not sent. A root-zone record with 16 IPv6 endpoints and a rotation key measures 725 bytes.
-5. **Relay lookups**: the relay replicates records by gossip; `FIND_RECORD` is not carried across it, and IPv6 multicast is used for discovery but not for lookups.
-6. **A node detached from its ssh session on macOS**: on macOS 26.4.1, a node started with `nohup` from an ssh session that then closed could not send to the IPv6 multicast group (`sendto: no route to host`) and admitted no peer, in 2 runs of 2. Started from a session that stays open, the same binary admitted its peer in 7 runs of 7. The cause is not measured; a node started by `launchd` has not been tried.
+4. **Relay lookups**: the relay replicates records by gossip; `FIND_RECORD` is not carried across it, and IPv6 multicast is used for discovery but not for lookups.
+5. **A node detached from its ssh session on macOS**: on macOS 26.4.1, a node started with `nohup` from an ssh session that then closed could not send to the IPv6 multicast group (`sendto: no route to host`) and admitted no peer, in 2 runs of 2. Started from a session that stays open, the same binary admitted its peer in 7 runs of 7. The cause is not measured; a node started by `launchd` has not been tried.
 
 ## Contributing, Security & License
 
