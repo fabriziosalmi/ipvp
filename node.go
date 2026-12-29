@@ -41,6 +41,7 @@ type Node struct {
 	stats        nodeCounters
 	relay        *relayLink   // Optional blind relay membership (EnableRelay).
 	replay       *replayCache // Nonces of opened sealed datagrams (used with NetCipher).
+	lk           lookups      // Lookups this node is asking around for (lookup.go).
 
 	mu           sync.RWMutex
 	rt           *RoutingTable

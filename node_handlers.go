@@ -94,6 +94,10 @@ func (n *Node) handleFrame(f Frame, raddr *net.UDPAddr) {
 		n.handleFindRecord(f, raddr, now)
 	case MsgFindNode:
 		n.handleFindNode(f, raddr)
+	case MsgRecordResp:
+		n.handleLookupAnswer(f, now)
+	case MsgChallenge:
+		n.handleLookupChallenge(f, raddr)
 	}
 }
 
@@ -212,11 +216,32 @@ func (n *Node) handleFindRecord(f Frame, raddr *net.UDPAddr, now time.Time) {
 	if len(f.Payload) != 32 && len(f.Payload) != 32+tokenSize {
 		return
 	}
-	if n.RequireToken && !n.checkChallengeToken(f.Payload, raddr, now) {
+	// Through the relay the address is the relay's, so a token proves nothing there; the
+	// sender is a member, and the datagram opened under the net_key the relay requires.
+	viaRelay := n.isRelay(raddr)
+	if n.RequireToken && !viaRelay && !n.checkChallengeToken(f.Payload, raddr, now) {
 		return
 	}
 	var h [32]byte
 	copy(h[:], f.Payload[:32])
+	if _, ok := n.Cache.LookupForPeer(h, now); !ok {
+		if viaRelay {
+			// Only a member that holds the record answers: the relay copies every answer
+			// to every member, and referrals to addresses behind it reach no one.
+			return
+		}
+		if raddr.IP.IsLoopback() && n.asksAround() {
+			if ch, ok := n.askAround(h); ok {
+				go n.answerLater(h, ch, raddr)
+				return
+			}
+		}
+	}
+	n.replyFindRecord(h, raddr, now)
+}
+
+// replyFindRecord answers with the record (or what withholds it), else with referrals.
+func (n *Node) replyFindRecord(h [32]byte, raddr *net.UDPAddr, now time.Time) {
 	var fields []tlvField
 	if envs, ok := n.Cache.LookupForPeer(h, now); ok {
 		for _, raw := range envs {
