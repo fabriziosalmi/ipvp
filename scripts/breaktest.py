@@ -423,6 +423,16 @@ CASES = [
     ("Q5", "the resolver waits for a peer that answers late",
      [("resolver.go", "(len(rs.queue) == 0 && !rs.patient())", "len(rs.queue) == 0")],
      "TestTheResolverWaitsForAPeerThatAnswersLate"),
+    # the library entry points of the iOS app
+    ("B1", "an embedded command prints to the app's log",
+     [("embed.go", "\tos.Stdout, os.Stderr = f, f\n", "\n")],
+     "TestTheAppsHomeAndLogAreSetUp"),
+    ("B2", "an embedded command keeps its files under the app's home",
+     [("embed.go", "\tif err := os.Setenv(\"HOME\", home); err != nil {", "\tif err := error(nil); err != nil {")],
+     "TestTheAppsHomeAndLogAreSetUp"),
+    ("B3", "an empty command line from the app is refused",
+     [("embed.go", "\tif len(args) == 0 {\n\t\treturn nil, nil, errors.New(\"no command\")\n\t}\n", "")],
+     "TestTheAppsCommandLineIsReadAsJSON"),
 ]
 
 
