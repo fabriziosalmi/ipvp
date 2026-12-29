@@ -437,7 +437,7 @@ func (n *Node) StoreErr(rawEnv []byte) error {
 	if err != nil {
 		return err
 	}
-	if _, _, err := n.Cache.Put(rawEnv, time.Now()); err != nil {
+	if _, _, err := n.Cache.PutOwn(rawEnv, time.Now()); err != nil {
 		return err
 	}
 	target := n.Cache.keyFor(rec.FullName)
