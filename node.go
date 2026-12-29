@@ -125,31 +125,22 @@ func (n *Node) EnableMulticast6(mcastAddr string) error {
 		return fmt.Errorf("resolve ipv6 multicast addr %q: %w", mcastAddr, err)
 	}
 	var iface *net.Interface
-	ifaces, err := net.Interfaces()
-	if err == nil {
-		for i := range ifaces {
-			if ifaces[i].Flags&net.FlagUp == 0 || ifaces[i].Flags&net.FlagMulticast == 0 || ifaces[i].Flags&net.FlagLoopback != 0 {
-				continue
-			}
-			addrs, err := ifaces[i].Addrs()
-			if err != nil {
-				continue
-			}
-			hasV6 := false
-			for _, a := range addrs {
-				if ipnet, ok := a.(*net.IPNet); ok && ipnet.IP != nil && ipnet.IP.To4() == nil && ipnet.IP.To16() != nil {
-					hasV6 = true
-					break
-				}
-			}
-			if hasV6 {
-				iface = &ifaces[i]
-				break
-			}
+	if gaddr.Zone != "" {
+		// An address with a zone names its interface: join there.
+		if iface, err = net.InterfaceByName(gaddr.Zone); err != nil {
+			return fmt.Errorf("ipv6 multicast interface %q: %w", gaddr.Zone, err)
 		}
-	}
-	if iface != nil && gaddr.Zone == "" {
-		gaddr.Zone = iface.Name
+		log.Printf("[ipvp] ipv6 multicast on %s (named in %s)", iface.Name, mcastAddr)
+	} else {
+		ifaces, cands := systemMcast6Ifaces()
+		i, why := chooseMcast6Iface(cands, routeSourceAddrs())
+		if i >= 0 {
+			iface = &ifaces[i]
+			gaddr.Zone = iface.Name
+			log.Printf("[ipvp] ipv6 multicast on %s (%s)", iface.Name, why)
+		} else {
+			log.Printf("[ipvp] ipv6 multicast on the system default interface (%s)", why)
+		}
 	}
 	mc, err := net.ListenMulticastUDP("udp6", iface, gaddr)
 	if err != nil {
