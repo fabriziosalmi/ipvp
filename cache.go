@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -12,6 +13,11 @@ type cachedEntry struct {
 	Raw      []byte
 	StoredAt time.Time
 	Revoked  bool
+	// Own: published by this node, never evicted. chain: the zone revocation keys of the
+	// record's delegation hops. used: unix time of the last lookup that answered with it.
+	Own   bool
+	chain [][32]byte
+	used  *atomic.Int64
 }
 
 const (
@@ -32,6 +38,7 @@ type RecordCache struct {
 	mu          sync.RWMutex
 	entries     map[[32]byte]cachedEntry
 	zoneRevokes map[[32]byte]zoneRevEntry
+	evicted     int // entries dropped to make room
 	hashFn      func(string) [32]byte
 }
 
@@ -45,11 +52,21 @@ func NewRecordCache() *RecordCache {
 
 // PutZoneRevocation verifies and records a parent-signed child-zone revocation tombstone.
 // Any cached or future ServiceRecord whose delegation chain crosses (parent, child_label) is rejected.
-// The table is capped at maxZoneRevocations: new keys are refused once it is full.
+// The table is capped at maxZoneRevocations: when it is full, an expired revocation, then
+// one that cuts no cached record, makes room; only then is a new key refused.
 func (c *RecordCache) PutZoneRevocation(raw []byte) (ZoneRevocation, bool, error) {
+	return c.PutZoneRevocationAt(raw, time.Now())
+}
+
+// PutZoneRevocationAt is PutZoneRevocation at time now. A revocation older than
+// zoneRevocationLife is refused: every delegation it could cut has expired.
+func (c *RecordCache) PutZoneRevocationAt(raw []byte, now time.Time) (ZoneRevocation, bool, error) {
 	zr, err := VerifyAndDecodeZoneRevocation(raw)
 	if err != nil {
 		return ZoneRevocation{}, false, err
+	}
+	if zoneRevocationExpired(zr, now) {
+		return ZoneRevocation{}, false, errors.New("zone revocation expired")
 	}
 	key := ZoneRevocationKey(zr.ParentPubKey, zr.ChildLabel)
 	c.mu.Lock()
@@ -58,7 +75,7 @@ func (c *RecordCache) PutZoneRevocation(raw []byte) (ZoneRevocation, bool, error
 	if exists && zr.Seq <= prev.ZR.Seq {
 		return prev.ZR, false, nil
 	}
-	if !exists && len(c.zoneRevokes) >= maxZoneRevocations {
+	if !exists && len(c.zoneRevokes) >= maxZoneRevocations && !c.makeRoomForRevocationLocked(now) {
 		return ZoneRevocation{}, false, errors.New("zone revocation table full")
 	}
 	cp := make([]byte, len(raw))
@@ -72,7 +89,11 @@ func (c *RecordCache) AllZoneRevocations() [][]byte {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	out := make([][]byte, 0, len(c.zoneRevokes))
+	now := time.Now()
 	for _, e := range c.zoneRevokes {
+		if zoneRevocationExpired(e.ZR, now) {
+			continue
+		}
 		cp := make([]byte, len(e.Raw))
 		copy(cp, e.Raw)
 		out = append(out, cp)
@@ -91,7 +112,8 @@ func (c *RecordCache) revokingEnvelopesLocked(rec ServiceRecord) (revoked bool, 
 		if err != nil {
 			return true, envs
 		}
-		if e, ok := c.zoneRevokes[ZoneRevocationKey(del.ParentPubKey, del.ChildLabel)]; ok {
+		e, ok := c.zoneRevokes[ZoneRevocationKey(del.ParentPubKey, del.ChildLabel)]
+		if ok && !zoneRevocationExpired(e.ZR, time.Now()) {
 			revoked = true
 			envs = append(envs, e.Raw)
 		}
@@ -113,11 +135,21 @@ func (c *RecordCache) keyFor(name string) [32]byte {
 
 // Put verifies the raw signed envelope and stores it only if it passes monotonicity checks.
 func (c *RecordCache) Put(raw []byte, now time.Time) (ServiceRecord, bool, error) {
+	return c.put(raw, now, false)
+}
+
+// PutOwn is Put for a record this node publishes: it is never evicted to make room.
+func (c *RecordCache) PutOwn(raw []byte, now time.Time) (ServiceRecord, bool, error) {
+	return c.put(raw, now, true)
+}
+
+func (c *RecordCache) put(raw []byte, now time.Time, own bool) (ServiceRecord, bool, error) {
 	rec, err := VerifyAndDecodeServiceRecord(raw)
 	if err != nil {
 		return ServiceRecord{}, false, err
 	}
 	key := c.keyFor(rec.FullName)
+	chain := chainKeys(rec)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -126,7 +158,11 @@ func (c *RecordCache) Put(raw []byte, now time.Time) (ServiceRecord, bool, error
 		return ServiceRecord{}, false, errors.New("delegated child zone has been revoked by parent")
 	}
 
+	used := &atomic.Int64{}
 	if prev, ok := c.entries[key]; ok {
+		if prev.used != nil {
+			used = prev.used
+		}
 		// Enforce matching root identity for the same full name (defense in depth).
 		if subtle.ConstantTimeCompare(prev.Record.RootPubKey, rec.RootPubKey) != 1 {
 			return ServiceRecord{}, false, errors.New("root pubkey mismatch for cached name")
@@ -146,7 +182,7 @@ func (c *RecordCache) Put(raw []byte, now time.Time) (ServiceRecord, bool, error
 			// Under pressure, give up seq high-water marks of expired records before refusing.
 			c.pruneLocked(now, true)
 		}
-		if len(c.entries) >= maxCacheEntries {
+		if len(c.entries) >= maxCacheEntries && !c.evictRecordLocked(now) {
 			return ServiceRecord{}, false, errors.New("record cache full")
 		}
 	}
@@ -159,12 +195,15 @@ func (c *RecordCache) Put(raw []byte, now time.Time) (ServiceRecord, bool, error
 		Raw:      cp,
 		StoredAt: now,
 		Revoked:  revoked,
+		Own:      own,
+		chain:    chain,
+		used:     used,
 	}
 	return rec, true, nil
 }
 
-// Prune removes revocation tombstones older than 24h and expired records whose seq
-// high-water mark is no longer needed (see expiredRetention).
+// Prune removes revocation tombstones older than 24h, expired records whose seq
+// high-water mark is no longer needed (see expiredRetention) and expired zone revocations.
 func (c *RecordCache) Prune(now time.Time) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -188,6 +227,12 @@ func (c *RecordCache) pruneLocked(now time.Time, force bool) int {
 			removed++
 		}
 	}
+	for k, e := range c.zoneRevokes {
+		if zoneRevocationExpired(e.ZR, now) {
+			delete(c.zoneRevokes, k)
+			removed++
+		}
+	}
 	return removed
 }
 
@@ -203,6 +248,7 @@ func (c *RecordCache) GetByHash(h [32]byte, now time.Time) (ServiceRecord, []byt
 	if e.Revoked || e.Record.IsExpired(now) || c.isDelegationRevokedLocked(e.Record) {
 		return ServiceRecord{}, nil, false
 	}
+	e.markUsed(now)
 	cp := make([]byte, len(e.Raw))
 	copy(cp, e.Raw)
 	return e.Record, cp, true
@@ -223,6 +269,7 @@ func (c *RecordCache) LookupForPeer(h [32]byte, now time.Time) (envs [][]byte, o
 	if revoked, zrs := c.revokingEnvelopesLocked(e.Record); revoked {
 		return zrs, len(zrs) > 0
 	}
+	e.markUsed(now)
 	cp := make([]byte, len(e.Raw))
 	copy(cp, e.Raw)
 	return [][]byte{cp}, true

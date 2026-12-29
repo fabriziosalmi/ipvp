@@ -178,8 +178,11 @@ func TestZoneRevocationTableIsBounded(t *testing.T) {
 			accepted++
 		}
 	}
-	if accepted > maxZoneRevocations {
-		t.Fatalf("zone revocation table grew past its cap: %d > %d", accepted, maxZoneRevocations)
+	if accepted == 0 {
+		t.Fatal("no zone revocation was accepted")
+	}
+	if held := len(c.zoneRevokes); held > maxZoneRevocations {
+		t.Fatalf("zone revocation table grew past its cap: %d > %d", held, maxZoneRevocations)
 	}
 }
 
